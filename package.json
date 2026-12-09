@@ -24,20 +24,15 @@
   "license": "MIT",
   "author": "Eugene Boruhov <eugene@focusreactive.com>",
   "sideEffects": false,
+  "type": "module",
   "browserslist": "extends @sanity/browserslist-config",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
       "source": "./src/index.ts",
-      "import": "./dist/index.esm.js",
-      "require": "./dist/index.js",
-      "default": "./dist/index.esm.js"
+      "default": "./dist/index.js"
     },
     "./package.json": "./package.json"
   },
-  "main": "./dist/index.js",
-  "module": "./dist/index.esm.js",
-  "source": "./src/index.ts",
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
@@ -45,23 +40,23 @@
     "v2-incompatible.js"
   ],
   "scripts": {
-    "build": "run-s clean && plugin-kit verify-package --silent && pkg-utils build --strict && pkg-utils --strict",
+    "build": "run-s clean && plugin-kit verify-package --silent && pkg-utils build --strict --check --clean",
     "clean": "rimraf dist",
     "format": "prettier --write --cache --ignore-unknown .",
     "link-watch": "plugin-kit link-watch",
     "lint": "eslint .",
-    "prepublishOnly": "run-s build",
+    "prepublishOnly": "npm run build",
     "watch": "pkg-utils watch --strict"
   },
   "dependencies": {
     "@sanity/incompatible-plugin": "^1.0.4",
+    "@sanity/ui": "^1 || ^2",
     "dompurify": "^3.0.9"
   },
   "devDependencies": {
     "@sanity/browserslist-config": "^1.0.5",
-    "@sanity/pkg-utils": "^4.2.11",
-    "@sanity/plugin-kit": "^3.1.10",
-    "@sanity/ui": "^2.0.7",
+    "@sanity/pkg-utils": "^14.3.5",
+    "@sanity/plugin-kit": "^12.0.0",
     "@types/dompurify": "^3.0.5",
     "@types/react": "^18.2.58",
     "@types/styled-components": "^5.1.34",
@@ -76,22 +71,33 @@
     "npm-run-all": "^4.1.5",
     "prettier": "^3.2.5",
     "prettier-plugin-packagejson": "^2.4.12",
-    "react": "^18.2.0 || ^19.1.0",
-    "react-dom": "^18.2.0 || ^19.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "react-is": "^18.2.0 || ^19.1.0",
     "rimraf": "^5.0.5",
-    "sanity": "^3.19.2",
-    "styled-components": "^6.1.1",
-    "typescript": "^5.3.3",
+    "sanity": "^7.0.0",
+    "styled-components": "^6.7.0",
+    "typescript": "^6.0.3",
     "yalc": "1.0.0-pre.53"
   },
   "peerDependencies": {
-    "@sanity/ui": "^1 || ^2",
-    "react": "^18 || ^19",
-    "sanity": "^3 || ^4 || ^5",
-    "styled-components": "^5 || ^6"
+    "react": "^19.2.2",
+    "sanity": "^6.27.0 || ^7.0.0",
+    "styled-components": "^6.1.15"
   },
   "engines": {
-    "node": ">=14"
+    "node": ">=22.12"
+  },
+  "sanityPlugin": {
+    "verifyPackage": {
+      "oxfmt": false,
+      "oxlint": false
+    }
+  },
+  "publishConfig": {
+    "exports": {
+      ".": "./dist/index.js",
+      "./package.json": "./package.json"
+    }
   }
 }
