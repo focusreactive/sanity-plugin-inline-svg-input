@@ -157,19 +157,20 @@ const StyledInlineSvg = styled(InlineSvgPreviewComponent)`
 
 ## Development, testing and publishing
 
-This plugin uses [@sanity/plugin-kit](https://github.com/sanity-io/plugin-kit)
-with default configuration for build & watch scripts.
+The plugin is built on the [@sanity/plugin-kit](https://github.com/sanity-io/plugins/tree/main/packages/%40sanity/plugin-kit) template. The tooling needs Node 24 and pnpm.
 
-`npm run build` - creates a ready to publish plugin in `/dist` folder.
+```sh
+pnpm install
+pnpm lint          # oxlint
+pnpm test          # unit and component tests
+pnpm build         # verify the package and build dist/
+pnpm test:e2e      # Playwright, see e2e/README.md
+pnpm shots         # screenshots at 1440 and 420 wide, light and dark
+```
 
-`npm run link-watch` - creates a symlink from the plugin repo to the local sanity repo and watches for changes.
-After running this command, you will see the instructions on how to add this plugin to your Sanity Studio in the terminal.
+`pnpm dev:harness` serves a page that renders the input without a Studio. `pnpm link-watch` links the plugin into a local Studio and rebuilds on change. `AGENTS.md` has the full list of commands and the rules for contributors and agents.
 
-`npm publish` - there is pre-publish script that prepares the plugin for publishing, you don't need to build it manually.
-Please run `npm publish --dry-run` to make sure that everything is ok before publishing.
-
-See [Testing a plugin in Sanity Studio](https://github.com/sanity-io/plugin-kit#testing-a-plugin-in-sanity-studio)
-for additional information.
+`npm publish` runs the build first through `prepublishOnly`. Run `npm publish --dry-run` before a real publish.
 
 ## Credits
 
