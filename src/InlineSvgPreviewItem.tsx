@@ -1,6 +1,7 @@
-import { InlineSvgPreviewComponent } from './InlineSvgPreviewComponent'
-import styled, { css } from 'styled-components'
-import { PreviewLayoutKey, PreviewProps } from 'sanity'
+import type {PreviewProps} from 'sanity'
+import {css, styled} from 'styled-components'
+
+import {InlineSvgPreviewComponent} from './InlineSvgPreviewComponent'
 
 const Container = styled.div`
   display: flex;
@@ -27,7 +28,7 @@ const IconStub = styled.div`
   ${IconStyle}
 `
 
-const Title = styled.span<{ empty?: boolean }>`
+const Title = styled.span<{$empty?: boolean}>`
   display: block;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -35,7 +36,7 @@ const Title = styled.span<{ empty?: boolean }>`
   overflow: clip;
   font-size: 1rem;
   line-height: calc(21 / 16);
-  color: ${({ empty }) => (empty ? '#6e7683' : 'inherit')}};
+  color: ${({$empty}) => ($empty ? '#6e7683' : 'inherit')};
 `
 
 const Subtitle = styled.span`
@@ -59,7 +60,7 @@ export const InlineSvgPreviewItem = ({
   subtitle,
 }: {
   icon?: string | null
-} & Pick<PreviewProps<PreviewLayoutKey>, 'title' | 'subtitle'>) => {
+} & Pick<PreviewProps, 'title' | 'subtitle'>) => {
   if ((title && typeof title !== 'string') || (subtitle && typeof subtitle !== 'string')) {
     return (
       <Container>
@@ -73,7 +74,7 @@ export const InlineSvgPreviewItem = ({
       {icon ? <Icon value={icon} /> : <IconStub />}
 
       <TextContainer>
-        {title ? <Title>{title}</Title> : <Title empty>Untitled</Title>}
+        {title ? <Title>{title}</Title> : <Title $empty>Untitled</Title>}
         {subtitle && <Subtitle>{subtitle}</Subtitle>}
       </TextContainer>
     </Container>

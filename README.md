@@ -28,8 +28,8 @@ pnpm add @focus-reactive/sanity-plugin-inline-svg-input
 1. Add it as a plugin in `sanity.config.ts` (or .js):
 
 ```ts
-import { defineConfig } from 'sanity'
-import { inlineSvgInput } from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {inlineSvgInput} from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {defineConfig} from 'sanity'
 
 export default defineConfig({
   // ...
@@ -78,8 +78,8 @@ To use them in preview the same way as the default array preview,
 only what you need is to replace default preview component with `InlineSvgPreviewItem`.
 
 ```tsx
-import { defineType } from 'sanity'
-import { InlineSvgPreviewItem } from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {InlineSvgPreviewItem} from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {defineType} from 'sanity'
 
 const IconsListItem = defineType({
   type: 'object',
@@ -106,7 +106,7 @@ const IconsListItem = defineType({
     },
   },
   components: {
-    preview: ({ icon, title, subtitle }) => {
+    preview: ({icon, title, subtitle}) => {
       return <InlineSvgPreviewItem icon={icon} title={title} subtitle={subtitle} />
     },
   },
@@ -115,7 +115,7 @@ const IconsListItem = defineType({
 const IconsList = defineType({
   name: 'iconsList',
   type: 'array',
-  of: [{ type: IconsListItem.name }],
+  of: [{type: IconsListItem.name}],
 })
 ```
 
@@ -130,9 +130,9 @@ It accepts the following props:
 - `value` [string] - inline SVG
 
 ```tsx
-import { InlineSvgPreviewComponent } from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {InlineSvgPreviewComponent} from '@focus-reactive/sanity-plugin-inline-svg-input'
 
-export const PreviewComponent = ({ value }) => {
+export const PreviewComponent = ({value}) => {
   return (
     // ...
     <InlineSvgPreviewComponent value={value} />
@@ -147,7 +147,7 @@ To customize the preview component, you can either:
 - Extend default styles with `styled-components`
 
 ```tsx
-import { InlineSvgPreviewComponent } from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {InlineSvgPreviewComponent} from '@focus-reactive/sanity-plugin-inline-svg-input'
 import styled from 'styled-components'
 
 const StyledInlineSvg = styled(InlineSvgPreviewComponent)`

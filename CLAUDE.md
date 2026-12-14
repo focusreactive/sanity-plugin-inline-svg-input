@@ -11,7 +11,7 @@ This is a Sanity Studio v3 plugin that allows users to upload and preview inline
 - **Plugin Entry Point**: `src/index.ts` - Defines the main plugin using Sanity's `definePlugin` and exports preview components
 - **Schema Type**: `src/inlineSvgType.ts` - Defines the `inlineSvg` schema type as a string with custom input component
 - **Main Input Component**: `src/InlineSvgInput.tsx` - The core file upload and preview interface with styled-components
-- **Preview Components**: 
+- **Preview Components**:
   - `InlineSvgPreviewComponent.tsx` - Basic SVG rendering component with DOMPurify sanitization
   - `InlineSvgPreviewItem.tsx` - Array preview component matching Sanity's default array preview style
 

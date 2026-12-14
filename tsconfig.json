@@ -1,9 +1,12 @@
 {
   "extends": "./tsconfig.settings",
-  "include": ["./src", "./package.config.ts"],
-  "compilerOptions": {
-    "rootDir": ".",
-    "jsx": "react-jsx",
-    "noEmit": true
-  }
+  "include": [
+    "./src",
+    "./test",
+    "./e2e",
+    "./dev",
+    "./package.config.ts",
+    "./vitest.config.ts",
+    "./playwright.config.ts"
+  ]
 }
