@@ -1,0 +1,31 @@
+name: Feature or change
+description: A new capability, or a change to how the plugin works
+labels: [needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: Give the title the outcome and its reason, in plain words, for example "Reuse one uploaded SVG across documents".
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What is hard or impossible today, with one concrete example from a real project (no client names; this repo is public).
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: The change
+      description: What becomes true, in an editor's or developer's words, plus any decision already made and its reason. Say whether it changes the stored value or the public API, because that makes it a breaking change.
+    validations:
+      required: true
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: One check per line that a person can run.
+  - type: textarea
+    id: left-to-agent
+    attributes:
+      label: Left to the agent
+      description: What whoever builds it may decide alone. Leave empty when nothing is.

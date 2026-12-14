@@ -1,0 +1,43 @@
+name: Bug
+description: Something the plugin does wrong in the Studio or in a frontend
+labels: [needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: Give the title the outcome you want and why, in plain words, for example "Preview crashes in a Next.js server component".
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What goes wrong today, with one concrete example. Attach the SVG file if the problem depends on it, and a screenshot if it is visual.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Add an `inlineSvg` field to a document
+        2. Upload the attached file
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen instead
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Plugin, `sanity`, React, styled-components, and the browser or Node version.
+      placeholder: plugin 2.0.0, sanity 7.0.0, react 19.2.3, styled-components 6.7.0, Chrome 140
+    validations:
+      required: true
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: One check per line that a person can run to see it fixed. Optional for reporters; a maintainer fills it in during triage.
