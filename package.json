@@ -58,7 +58,6 @@
     "watch": "pkg-utils watch --strict"
   },
   "dependencies": {
-    "@sanity/ui": "^4.4.14",
     "dompurify": "^3.5.1"
   },
   "devDependencies": {
@@ -66,6 +65,7 @@
     "@sanity/browserslist-config": "^1.0.5",
     "@sanity/pkg-utils": "^14.3.6",
     "@sanity/plugin-kit": "^12.1.0",
+    "@sanity/ui": "^4.4.16",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24",

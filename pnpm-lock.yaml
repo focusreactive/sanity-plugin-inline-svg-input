@@ -8,9 +8,6 @@ importers:
 
   .:
     dependencies:
-      '@sanity/ui':
-        specifier: ^4.4.14
-        version: 4.4.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(styled-components@6.7.0(css-to-react-native@3.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       dompurify:
         specifier: ^3.5.1
         version: 3.5.1
@@ -27,6 +24,9 @@ importers:
       '@sanity/plugin-kit':
         specifier: ^12.1.0
         version: 12.1.0(@sanity/pkg-utils@14.3.6(@types/node@24.19.5)(rolldown@1.5.0)(typescript@6.0.3)(vite@8.4.3(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.24.0)(tsx@4.23.15)(yaml@2.9.1)))(@types/node@24.19.5)(oxfmt@0.83.0)(oxlint@1.98.0(oxlint-tsgolint@7.0.2009))(stylelint@17.16.0(typescript@6.0.3))
+      '@sanity/ui':
+        specifier: ^4.4.16
+        version: 4.4.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(styled-components@6.7.0(css-to-react-native@3.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
