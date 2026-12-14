@@ -69,3 +69,6 @@ e2e/screenshots
 
 # Local notes and boards
 .local
+
+# Sanity dev Studio cache
+.sanity

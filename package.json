@@ -45,7 +45,7 @@
   "scripts": {
     "build": "plugin-kit verify-package --silent && pkg-utils build --strict --check --clean",
     "dev:harness": "vite --config dev/harness/vite.config.ts",
-    "dev:studio": "pnpm --dir dev/studio exec sanity dev",
+    "dev:studio": "cd dev/studio && sanity dev",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "link-watch": "plugin-kit link-watch",

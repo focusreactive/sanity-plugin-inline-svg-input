@@ -64,6 +64,10 @@ export default defineConfig({
           {
             command: 'pnpm run dev:studio',
             url: studioUrl,
+            env: {
+              SANITY_STUDIO_PROJECT_ID: studioProjectId ?? '',
+              SANITY_STUDIO_DATASET: process.env.SANITY_E2E_DATASET ?? 'e2e',
+            },
             reuseExistingServer: !process.env.CI,
             timeout: 300_000,
           },
