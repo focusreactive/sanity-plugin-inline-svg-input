@@ -78,6 +78,21 @@ describe('InlineSvgInput', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  it('accepts no upload while the field is read-only', () => {
+    const {container} = renderInput({readOnly: true})
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
+    expect(fileInput.disabled).toBe(true)
+  })
+
+  it('shows a read-only value but does not remove it', () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const {container, onChange} = renderInput({value: fixture('logo.svg'), readOnly: true})
+    expect(container.querySelector('svg circle')).not.toBeNull()
+    fireEvent.click(screen.getByText('Remove SVG'))
+    expect(window.confirm).not.toHaveBeenCalled()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it('moves focus to the file input when the Studio focuses the field', () => {
     const {container} = renderInput({focused: true})
     expect(document.activeElement).toBe(container.querySelector('input[type="file"]'))

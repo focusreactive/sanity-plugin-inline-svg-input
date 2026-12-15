@@ -18,7 +18,8 @@ for (const width of [1440, 420] as const) {
       await page.goto('/intent/create/type=inlineSvgTest/')
 
       const fileInput = page.locator('input[type="file"][name="inline-svg"]').first()
-      await expect(fileInput).toBeAttached({timeout: 60_000})
+      // The input stays disabled until the Studio has opened the new document for editing.
+      await expect(fileInput).toBeEnabled({timeout: 60_000})
       await page.screenshot({
         path: join(shotsDirectory, `studio-empty-${colorScheme}-${width}.png`),
       })
