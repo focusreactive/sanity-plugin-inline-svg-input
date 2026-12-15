@@ -43,6 +43,12 @@ const Container = styled.div`
     outline: 2px solid;
   }
 
+  input[type='file']:disabled + label,
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
   * {
     box-sizing: border-box;
   }
@@ -110,7 +116,7 @@ const RemoveButton = styled.button`
   }
 `
 
-export const InlineSvgInput = ({id, value, onChange, focused}: StringInputProps) => {
+export const InlineSvgInput = ({id, value, onChange, focused, readOnly}: StringInputProps) => {
   const inputRef = useRef<HTMLInputElement>(null)
 
   const handleChange = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -132,8 +138,11 @@ export const InlineSvgInput = ({id, value, onChange, focused}: StringInputProps)
 
   return (
     <Container>
+      {/* The Studio also marks the form read-only while it opens a document, and throws away an
+          upload that arrives then. A field with readOnly set would still take it. */}
       <input
         accept=".svg"
+        disabled={readOnly}
         id={id}
         ref={inputRef}
         type="file"
@@ -147,7 +156,7 @@ export const InlineSvgInput = ({id, value, onChange, focused}: StringInputProps)
         <SvgWrapper>
           <div dangerouslySetInnerHTML={{__html: sanitizeSvg(value)}} />
 
-          <RemoveButton type="button" onClick={clickedRemoveSvg}>
+          <RemoveButton type="button" disabled={readOnly} onClick={clickedRemoveSvg}>
             Remove SVG
           </RemoveButton>
         </SvgWrapper>
