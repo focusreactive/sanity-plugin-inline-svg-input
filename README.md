@@ -29,6 +29,10 @@ Stored values and the public API are the same, so there is no content migration 
 - Sanity Studio 6.27 or newer, React 19.2.2 or newer, `styled-components` 6.1.15 or newer, and Node.js 22.12 or newer.
 - `import` instead of `require()` wherever it loads this package, because 2.0 has no CommonJS build.
 
+Studio v7 itself asks for more: React 19.3.1, `styled-components` 6.7 and Node.js 22.21 or newer.
+
+A website that imports `InlineSvgPreviewComponent` without a Studio of its own still gets `sanity` installed as a peer dependency. npm picks v7, so on React 19.2 add `sanity@6` to that project, otherwise the install stops with an `ERESOLVE` error.
+
 ## Installation
 
 ```sh
@@ -190,7 +194,15 @@ pnpm shots         # screenshots at 1440 and 420 wide, light and dark
 
 `pnpm dev:harness` serves a page that renders the input without a Studio. `pnpm link-watch` links the plugin into a local Studio and rebuilds on change. `AGENTS.md` has the full list of commands and the rules for contributors and agents.
 
-`npm publish` runs the build first through `prepublishOnly`. Run `npm publish --dry-run` before a real publish.
+Publish the file that pnpm packs, not the folder:
+
+```sh
+pnpm build
+pnpm pack
+npm publish ./focus-reactive-sanity-plugin-inline-svg-input-<version>.tgz
+```
+
+`npm publish` on the folder ignores `publishConfig.exports`, so the package would point at `src/index.ts`, which is not in it.
 
 ## Credits
 
