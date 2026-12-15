@@ -9,6 +9,26 @@
 
 ![preview](https://raw.githubusercontent.com/focusreactive/sanity-plugin-inline-svg-input/main/docs/preview.gif)
 
+## Compatibility
+
+| Plugin  | Sanity Studio | React     | Module format |
+| ------- | ------------- | --------- | ------------- |
+| `2.x`   | v6.27+ and v7 | 19.2.2+   | ESM only      |
+| `1.3.1` | v3, v4 and v5 | 18 and 19 | ESM and CJS   |
+
+Projects on Studio v3, v4 or v5 stay on `1.3.1`:
+
+```sh
+npm install @focus-reactive/sanity-plugin-inline-svg-input@1.3.1
+```
+
+### Upgrading from 1.x to 2.0
+
+Stored values and the public API are the same, so there is no content migration and no code change. Before you upgrade, your project needs:
+
+- Sanity Studio 6.27 or newer, React 19.2.2 or newer, `styled-components` 6.1.15 or newer, and Node.js 22.12 or newer.
+- `import` instead of `require()` wherever it loads this package, because 2.0 has no CommonJS build.
+
 ## Installation
 
 ```sh
