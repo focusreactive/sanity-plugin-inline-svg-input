@@ -1,13 +1,16 @@
-import { ChangeEvent, useEffect, useRef } from 'react'
-import { set, StringInputProps, unset } from 'sanity'
-import styled, { css } from 'styled-components'
-import DOMPurify from 'dompurify'
-import { ThemeProvider, usePrefersDark, useTheme } from '@sanity/ui'
+import {useEffect, useRef, type ChangeEvent} from 'react'
+import {set, unset, type StringInputProps} from 'sanity'
+import {css, styled} from 'styled-components'
+
+import {readSvgFile, sanitizeSvg} from './svg'
 
 const Container = styled.div`
-  --svg-bg-color: rgba(23, 23, 23, 0.05);
+  /* Derived from the surrounding Studio card, so the checkerboard follows light and dark mode
+     without reading the theme in JavaScript. */
+  --svg-bg-color: color-mix(in srgb, var(--card-fg-color, #171717) 7%, transparent);
 
-  background-image: linear-gradient(45deg, var(--svg-bg-color) 25%, transparent 25%),
+  background-image:
+    linear-gradient(45deg, var(--svg-bg-color) 25%, transparent 25%),
     linear-gradient(-45deg, var(--svg-bg-color) 25%, transparent 25%),
     linear-gradient(45deg, transparent 75%, var(--svg-bg-color) 75%),
     linear-gradient(-45deg, transparent 75%, var(--svg-bg-color) 75%);
@@ -24,13 +27,10 @@ const Container = styled.div`
   border: 1px solid var(--card-border-color);
   border-radius: 3px;
   position: relative;
+  container-type: inline-size;
 
   &:focus-within {
     border-color: var(--card-focus-ring-color);
-  }
-
-  &.dark {
-    --svg-bg-color: rgb(255, 255, 255, 0.1);
   }
 
   input[type='file'] {
@@ -51,6 +51,12 @@ const Container = styled.div`
 const SvgWrapper = styled.div`
   display: flex;
   max-height: 320px;
+
+  /* In a narrow pane the centred image reaches under the remove button, so keep a strip free for
+     it. The width is the field's, not the window's: a Studio pane can be narrow on a wide screen. */
+  @container (max-width: 600px) {
+    padding-top: 66px;
+  }
 
   > div {
     display: flex;
@@ -104,65 +110,48 @@ const RemoveButton = styled.button`
   }
 `
 
-export const InlineSvgInput = ({ id, value, schemaType, onChange, focused }: StringInputProps) => {
+export const InlineSvgInput = ({id, value, onChange, focused}: StringInputProps) => {
   const inputRef = useRef<HTMLInputElement>(null)
-  const prefersDark = usePrefersDark()
-  const scheme = prefersDark ? 'dark' : 'light'
-  const theme = useTheme()
-  const isDarkMode = theme.sanity.color.dark
 
-  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target?.files?.[0]
+  const handleChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
     if (!file) return
-    const reader = new FileReader()
-    reader.onload = (readerEvent) => {
-      if (!readerEvent.target) return
-      onChange(set(readerEvent.target.result))
-    }
-    reader.readAsText(file)
-  }
-
-  const focus = () => {
-    if (!inputRef.current) return
-    inputRef.current.focus()
+    onChange(set(await readSvgFile(file)))
   }
 
   useEffect(() => {
-    if (focused) focus()
+    if (focused) inputRef.current?.focus()
   }, [focused])
 
   const clickedRemoveSvg = () => {
-    // eslint-disable-next-line no-alert
     if (confirm('Are you sure you want to remove the SVG?')) {
       onChange(unset())
       if (inputRef.current) inputRef.current.value = ''
     }
-    return false
   }
 
   return (
-    <Container className={isDarkMode ? 'dark' : 'light'}>
-      <ThemeProvider scheme={scheme}>
-        <input
-          accept=".svg"
-          id={id}
-          ref={inputRef}
-          type="file"
-          placeholder={schemaType.placeholder}
-          onChange={handleChange}
-          name={'inline-svg'}
-        />
+    <Container>
+      <input
+        accept=".svg"
+        id={id}
+        ref={inputRef}
+        type="file"
+        onChange={handleChange}
+        name="inline-svg"
+      />
 
-        {!value && <AddButton htmlFor={id}>Upload SVG</AddButton>}
+      {!value && <AddButton htmlFor={id}>Upload SVG</AddButton>}
 
-        {value && (
-          <SvgWrapper>
-            <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(value) }} />
+      {value && (
+        <SvgWrapper>
+          <div dangerouslySetInnerHTML={{__html: sanitizeSvg(value)}} />
 
-            <RemoveButton onClick={clickedRemoveSvg}>Remove SVG</RemoveButton>
-          </SvgWrapper>
-        )}
-      </ThemeProvider>
+          <RemoveButton type="button" onClick={clickedRemoveSvg}>
+            Remove SVG
+          </RemoveButton>
+        </SvgWrapper>
+      )}
     </Container>
   )
 }

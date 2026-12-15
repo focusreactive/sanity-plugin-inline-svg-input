@@ -1,31 +1,34 @@
 {
   "name": "@focus-reactive/sanity-plugin-inline-svg-input",
-  "version": "1.3.1",
+  "version": "2.0.0",
   "description": "Sanity plugin to upload and preview inline SVGs",
   "keywords": [
+    "custom",
+    "custom-input",
+    "inline-svg",
     "sanity",
     "sanity-plugin",
     "svg",
-    "inline-svg",
-    "upload",
-    "custom-input",
     "svg-field",
     "svg-input",
-    "custom"
+    "upload"
   ],
   "homepage": "https://www.sanity.io/plugins/sanity-plugin-inline-svg-input",
   "bugs": {
     "url": "https://github.com/focusreactive/sanity-plugin-inline-svg-input/issues"
   },
+  "license": "MIT",
+  "author": "Eugene Boruhov <eugene@focusreactive.com>",
   "repository": {
     "type": "git",
     "url": "git+ssh://git@github.com/focusreactive/sanity-plugin-inline-svg-input.git"
   },
-  "license": "MIT",
-  "author": "Eugene Boruhov <eugene@focusreactive.com>",
-  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
   "type": "module",
-  "browserslist": "extends @sanity/browserslist-config",
+  "sideEffects": false,
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "source": "./src/index.ts",
@@ -33,68 +36,62 @@
     },
     "./package.json": "./package.json"
   },
-  "types": "./dist/index.d.ts",
-  "files": [
-    "dist"
-  ],
+  "publishConfig": {
+    "exports": {
+      ".": "./dist/index.js",
+      "./package.json": "./package.json"
+    }
+  },
   "scripts": {
-    "build": "run-s clean && plugin-kit verify-package --silent && pkg-utils build --strict --check --clean",
-    "clean": "rimraf dist",
-    "format": "prettier --write --cache --ignore-unknown .",
+    "build": "plugin-kit verify-package --silent && pkg-utils build --strict --check --clean",
+    "dev:harness": "vite --config dev/harness/vite.config.ts",
+    "dev:studio": "cd dev/studio && sanity dev",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "link-watch": "plugin-kit link-watch",
-    "lint": "eslint .",
+    "lint": "oxlint",
     "prepublishOnly": "npm run build",
+    "shots": "playwright test --project=harness --grep @screenshot",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:watch": "vitest",
     "watch": "pkg-utils watch --strict"
   },
   "dependencies": {
-    "@sanity/ui": "^2.0.7",
-    "dompurify": "^3.0.9"
+    "dompurify": "^3.5.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@sanity/browserslist-config": "^1.0.5",
-    "@sanity/pkg-utils": "^14.3.5",
-    "@sanity/plugin-kit": "^12.0.0",
-    "@types/dompurify": "^3.0.5",
-    "@types/react": "^18.2.58",
-    "@types/styled-components": "^5.1.34",
-    "@typescript-eslint/eslint-plugin": "^7.0.2",
-    "@typescript-eslint/parser": "^7.0.2",
-    "eslint": "^8.56.0",
-    "eslint-config-prettier": "^9.1.0",
-    "eslint-config-sanity": "^7.0.2",
-    "eslint-plugin-prettier": "^5.1.3",
-    "eslint-plugin-react": "^7.33.2",
-    "eslint-plugin-react-hooks": "^4.6.0",
-    "npm-run-all": "^4.1.5",
-    "prettier": "^3.2.5",
-    "prettier-plugin-packagejson": "^2.4.12",
+    "@sanity/pkg-utils": "^14.3.6",
+    "@sanity/plugin-kit": "^12.1.0",
+    "@sanity/ui": "^4.4.16",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^24",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.3.0",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "oxlint-tsgolint": "^7.0.2009",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-is": "^18.2.0 || ^19.1.0",
-    "rimraf": "^5.0.5",
     "sanity": "^7.0.0",
     "styled-components": "^6.7.0",
     "typescript": "^6.0.3",
-    "yalc": "1.0.0-pre.53"
+    "vite": "^8.4.3",
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "react": "^19.2.2",
     "sanity": "^6.27.0 || ^7.0.0",
     "styled-components": "^6.1.15"
   },
+  "browserslist": "extends @sanity/browserslist-config",
   "engines": {
     "node": ">=22.12"
   },
-  "sanityPlugin": {
-    "verifyPackage": {
-      "oxfmt": false,
-      "oxlint": false
-    }
-  },
-  "publishConfig": {
-    "exports": {
-      ".": "./dist/index.js",
-      "./package.json": "./package.json"
-    }
-  }
+  "packageManager": "pnpm@10.8.0"
 }

@@ -1,7 +1,8 @@
-import { definePlugin } from 'sanity'
-import { inlineSvgType } from './inlineSvgType'
-import { InlineSvgPreviewComponent } from './InlineSvgPreviewComponent'
-import { InlineSvgPreviewItem } from './InlineSvgPreviewItem'
+import {definePlugin} from 'sanity'
+
+import {InlineSvgPreviewComponent} from './InlineSvgPreviewComponent'
+import {InlineSvgPreviewItem} from './InlineSvgPreviewItem'
+import {inlineSvgType} from './inlineSvgType'
 
 export interface InlineSvgInputConfig {}
 
@@ -18,7 +19,7 @@ export interface InlineSvgInputConfig {}
  * })
  * ```
  */
-export const inlineSvgInput = definePlugin<InlineSvgInputConfig | void>((config = {}) => {
+export const inlineSvgInput = definePlugin<InlineSvgInputConfig | void>((_config = {}) => {
   return {
     name: 'sanity-plugin-inline-svg-input',
     schema: {
@@ -27,4 +28,4 @@ export const inlineSvgInput = definePlugin<InlineSvgInputConfig | void>((config 
   }
 })
 
-export { InlineSvgPreviewComponent, InlineSvgPreviewItem }
+export {InlineSvgPreviewComponent, InlineSvgPreviewItem}

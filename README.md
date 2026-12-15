@@ -9,6 +9,30 @@
 
 ![preview](https://raw.githubusercontent.com/focusreactive/sanity-plugin-inline-svg-input/main/docs/preview.gif)
 
+## Compatibility
+
+| Plugin  | Sanity Studio | React     | Module format |
+| ------- | ------------- | --------- | ------------- |
+| `2.x`   | v6.27+ and v7 | 19.2.2+   | ESM only      |
+| `1.3.1` | v3, v4 and v5 | 18 and 19 | ESM and CJS   |
+
+Projects on Studio v3, v4 or v5 stay on `1.3.1`:
+
+```sh
+npm install @focus-reactive/sanity-plugin-inline-svg-input@1.3.1
+```
+
+### Upgrading from 1.x to 2.0
+
+Stored values and the public API are the same, so there is no content migration and no code change. Before you upgrade, your project needs:
+
+- Sanity Studio 6.27 or newer, React 19.2.2 or newer, `styled-components` 6.1.15 or newer, and Node.js 22.12 or newer.
+- `import` instead of `require()` wherever it loads this package, because 2.0 has no CommonJS build.
+
+Studio v7 itself asks for more: React 19.3.1, `styled-components` 6.7 and Node.js 22.21 or newer.
+
+A website that imports `InlineSvgPreviewComponent` without a Studio of its own still gets `sanity` installed as a peer dependency. npm picks v7, so on React 19.2 add `sanity@6` to that project, otherwise the install stops with an `ERESOLVE` error.
+
 ## Installation
 
 ```sh
@@ -28,8 +52,8 @@ pnpm add @focus-reactive/sanity-plugin-inline-svg-input
 1. Add it as a plugin in `sanity.config.ts` (or .js):
 
 ```ts
-import { defineConfig } from 'sanity'
-import { inlineSvgInput } from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {inlineSvgInput} from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {defineConfig} from 'sanity'
 
 export default defineConfig({
   // ...
@@ -78,8 +102,8 @@ To use them in preview the same way as the default array preview,
 only what you need is to replace default preview component with `InlineSvgPreviewItem`.
 
 ```tsx
-import { defineType } from 'sanity'
-import { InlineSvgPreviewItem } from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {InlineSvgPreviewItem} from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {defineType} from 'sanity'
 
 const IconsListItem = defineType({
   type: 'object',
@@ -106,7 +130,7 @@ const IconsListItem = defineType({
     },
   },
   components: {
-    preview: ({ icon, title, subtitle }) => {
+    preview: ({icon, title, subtitle}) => {
       return <InlineSvgPreviewItem icon={icon} title={title} subtitle={subtitle} />
     },
   },
@@ -115,7 +139,7 @@ const IconsListItem = defineType({
 const IconsList = defineType({
   name: 'iconsList',
   type: 'array',
-  of: [{ type: IconsListItem.name }],
+  of: [{type: IconsListItem.name}],
 })
 ```
 
@@ -130,9 +154,9 @@ It accepts the following props:
 - `value` [string] - inline SVG
 
 ```tsx
-import { InlineSvgPreviewComponent } from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {InlineSvgPreviewComponent} from '@focus-reactive/sanity-plugin-inline-svg-input'
 
-export const PreviewComponent = ({ value }) => {
+export const PreviewComponent = ({value}) => {
   return (
     // ...
     <InlineSvgPreviewComponent value={value} />
@@ -147,7 +171,7 @@ To customize the preview component, you can either:
 - Extend default styles with `styled-components`
 
 ```tsx
-import { InlineSvgPreviewComponent } from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {InlineSvgPreviewComponent} from '@focus-reactive/sanity-plugin-inline-svg-input'
 import styled from 'styled-components'
 
 const StyledInlineSvg = styled(InlineSvgPreviewComponent)`
@@ -157,19 +181,28 @@ const StyledInlineSvg = styled(InlineSvgPreviewComponent)`
 
 ## Development, testing and publishing
 
-This plugin uses [@sanity/plugin-kit](https://github.com/sanity-io/plugin-kit)
-with default configuration for build & watch scripts.
+The plugin is built on the [@sanity/plugin-kit](https://github.com/sanity-io/plugins/tree/main/packages/%40sanity/plugin-kit) template. The tooling needs Node 24 and pnpm.
 
-`npm run build` - creates a ready to publish plugin in `/dist` folder.
+```sh
+pnpm install
+pnpm lint          # oxlint
+pnpm test          # unit and component tests
+pnpm build         # verify the package and build dist/
+pnpm test:e2e      # Playwright, see e2e/README.md
+pnpm shots         # screenshots at 1440 and 420 wide, light and dark
+```
 
-`npm run link-watch` - creates a symlink from the plugin repo to the local sanity repo and watches for changes.
-After running this command, you will see the instructions on how to add this plugin to your Sanity Studio in the terminal.
+`pnpm dev:harness` serves a page that renders the input without a Studio. `pnpm link-watch` links the plugin into a local Studio and rebuilds on change. `AGENTS.md` has the full list of commands and the rules for contributors and agents.
 
-`npm publish` - there is pre-publish script that prepares the plugin for publishing, you don't need to build it manually.
-Please run `npm publish --dry-run` to make sure that everything is ok before publishing.
+Publish the file that pnpm packs, not the folder:
 
-See [Testing a plugin in Sanity Studio](https://github.com/sanity-io/plugin-kit#testing-a-plugin-in-sanity-studio)
-for additional information.
+```sh
+pnpm build
+pnpm pack
+npm publish ./focus-reactive-sanity-plugin-inline-svg-input-<version>.tgz
+```
+
+`npm publish` on the folder ignores `publishConfig.exports`, so the package would point at `src/index.ts`, which is not in it.
 
 ## Credits
 

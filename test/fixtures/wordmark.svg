@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 120" role="img" aria-labelledby="wordmark-title">
+  <title id="wordmark-title">Test wordmark</title>
+  <rect width="360" height="120" rx="12" fill="#4285f4"/>
+  <path d="M40 80V40h40M100 80V40h40M160 80V40h40M220 80V40h40M280 80V40h40" fill="none" stroke="#fff" stroke-width="12"/>
+</svg>

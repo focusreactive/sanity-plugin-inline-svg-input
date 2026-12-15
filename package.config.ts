@@ -1,10 +1,10 @@
-import { defineConfig } from '@sanity/pkg-utils'
+import {defineConfig} from '@sanity/pkg-utils'
 
 export default defineConfig({
   dist: 'dist',
   tsconfig: 'tsconfig.dist.json',
 
-  // Remove this block to enable strict export validation
+  // Remove this block to enable stricter TSDoc / API Extractor checks
   tsdoc: {
     rules: {
       'ae-incompatible-release-tags': 'off',

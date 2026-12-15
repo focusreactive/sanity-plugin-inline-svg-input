@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 120 120" onload="window.__pwned = 'onload'">
+  <script>window.__pwned = 'script'</script>
+  <a xlink:href="javascript:window.__pwned='link'"><rect width="120" height="120" fill="#f5c518"/></a>
+  <foreignObject width="120" height="40"><iframe src="javascript:window.__pwned='iframe'"></iframe></foreignObject>
+  <circle cx="60" cy="60" r="30" fill="#222" onclick="window.__pwned = 'click'"/>
+</svg>

@@ -1,0 +1,11 @@
+{
+  "name": "inline-svg-dev-studio",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sanity": "^7.0.0",
+    "styled-components": "^6.7.0"
+  }
+}

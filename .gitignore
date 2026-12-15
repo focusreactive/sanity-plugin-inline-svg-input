@@ -61,3 +61,14 @@ dist
 
 # TypeScript incremental build cache
 tsconfig.tsbuildinfo
+
+# Playwright output
+e2e/results
+e2e/report
+e2e/screenshots
+
+# Local notes and boards
+.local
+
+# Sanity dev Studio cache
+.sanity

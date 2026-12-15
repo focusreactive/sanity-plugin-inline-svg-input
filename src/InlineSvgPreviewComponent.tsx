@@ -1,6 +1,7 @@
-import DOMPurify from 'dompurify'
-import styled from 'styled-components'
-import { CSSProperties } from 'react'
+import type {CSSProperties} from 'react'
+import {styled} from 'styled-components'
+
+import {sanitizeSvg} from './svg'
 
 const InlineSvgPreview = styled.div`
   svg {
@@ -24,7 +25,7 @@ export const InlineSvgPreviewComponent = ({
 
   return (
     <InlineSvgPreview
-      dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(value) }}
+      dangerouslySetInnerHTML={{__html: sanitizeSvg(value)}}
       className={className}
       style={style}
     />
