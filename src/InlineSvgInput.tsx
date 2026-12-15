@@ -27,6 +27,7 @@ const Container = styled.div`
   border: 1px solid var(--card-border-color);
   border-radius: 3px;
   position: relative;
+  container-type: inline-size;
 
   &:focus-within {
     border-color: var(--card-focus-ring-color);
@@ -50,6 +51,12 @@ const Container = styled.div`
 const SvgWrapper = styled.div`
   display: flex;
   max-height: 320px;
+
+  /* In a narrow pane the centred image reaches under the remove button, so keep a strip free for
+     it. The width is the field's, not the window's: a Studio pane can be narrow on a wide screen. */
+  @container (max-width: 600px) {
+    padding-top: 66px;
+  }
 
   > div {
     display: flex;

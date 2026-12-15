@@ -59,4 +59,25 @@ test.describe('inline SVG input in the harness', () => {
       .poll(() => container.evaluate((element) => getComputedStyle(element).borderColor))
       .not.toBe(before)
   })
+
+  for (const width of [1440, 640, 520, 420]) {
+    for (const value of ['logo', 'wordmark']) {
+      test(`the remove button does not cover the ${value} at ${width} wide`, async ({page}) => {
+        await page.setViewportSize({width, height: 1000})
+        await page.goto(`/?value=${value}`)
+        const field = page.getByTestId('field')
+        const button = await field.getByRole('button', {name: 'Remove SVG'}).boundingBox()
+        const image = await field.locator('svg').boundingBox()
+        if (!button || !image) throw new Error('Expected both the button and the image on screen')
+
+        expect(image.height).toBeGreaterThan(50)
+        const apart =
+          button.y + button.height <= image.y ||
+          image.y + image.height <= button.y ||
+          button.x + button.width <= image.x ||
+          image.x + image.width <= button.x
+        expect(apart, JSON.stringify({button, image})).toBe(true)
+      })
+    }
+  }
 })

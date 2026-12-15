@@ -10,9 +10,10 @@ import {InlineSvgInput} from '../../src/InlineSvgInput'
 import currentColorIcon from '../../test/fixtures/currentcolor-icon.svg?raw'
 import hostile from '../../test/fixtures/hostile.svg?raw'
 import logo from '../../test/fixtures/logo.svg?raw'
+import wordmark from '../../test/fixtures/wordmark.svg?raw'
 import {applyPatches} from './applyPatches'
 
-const fixtures: Record<string, string> = {logo, hostile, icon: currentColorIcon}
+const fixtures: Record<string, string> = {logo, wordmark, hostile, icon: currentColorIcon}
 const params = new URLSearchParams(window.location.search)
 const scheme = params.get('scheme') === 'dark' ? 'dark' : 'light'
 const initialValue = fixtures[params.get('value') ?? '']
