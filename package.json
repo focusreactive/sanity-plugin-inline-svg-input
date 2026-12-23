@@ -13,7 +13,7 @@
     "svg-input",
     "upload"
   ],
-  "homepage": "https://www.sanity.io/plugins/sanity-plugin-inline-svg-input",
+  "homepage": "https://www.sanity.io/exchange/inline-svg-input",
   "bugs": {
     "url": "https://github.com/focusreactive/sanity-plugin-inline-svg-input/issues"
   },
