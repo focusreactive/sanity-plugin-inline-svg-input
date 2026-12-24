@@ -1,7 +1,23 @@
 import {describe, expect, it} from 'vitest'
 
 import {fixture} from '../test/fixture'
-import {readSvgFile, sanitizeSvg} from './svg'
+import {inspectSvg, readSvgFile, sanitizeSvg} from './svg'
+
+describe('inspectSvg', () => {
+  it('counts UTF-8 bytes and prefers explicit dimensions', () => {
+    const markup = '<svg width="20" height="30" viewBox="0 0 1 1">é</svg>'
+    expect(inspectSvg(markup)).toEqual({bytes: markup.length + 1, dimensions: '20 × 30'})
+  })
+  it('uses the viewBox when dimensions are missing', () => {
+    expect(inspectSvg('<svg viewBox="-1,0,24,16"/>')?.dimensions).toBe('24 × 16')
+  })
+  it.each(['', '<svg>', '<html><svg/></html>', '<svg xmlns="urn:other"/>'])(
+    'rejects %s',
+    (markup) => {
+      expect(inspectSvg(markup)).toBeNull()
+    },
+  )
+})
 
 const parse = (markup: string) => {
   const container = document.createElement('div')
@@ -41,9 +57,7 @@ describe('sanitizeSvg', () => {
     expect(sanitizeSvg('')).toBe('')
   })
 
-  it('passes plain text through, because nothing checks that the value is an SVG', () => {
-    // Documents current behaviour: the input accepts any file the browser lets through
-    // `accept=".svg"`, and the preview then shows its text.
+  it('passes plain text through independently of input validation', () => {
     expect(sanitizeSvg('not an svg')).toBe('not an svg')
   })
 })

@@ -25,8 +25,22 @@ for (const width of [1440, 420] as const) {
       })
 
       await fileInput.setInputFiles(logoPath)
-      await expect(page.getByRole('button', {name: 'Remove SVG'}).first()).toBeVisible()
-      await expect(page.locator('svg title', {hasText: 'Test logo'}).first()).toBeAttached()
+      const remove = page.getByRole('button', {name: 'Remove SVG'}).first()
+      const preview = page
+        .locator('svg')
+        .filter({has: page.locator('title', {hasText: 'Test logo'})})
+        .first()
+      await expect(remove).toBeVisible()
+      await expect(preview).toBeVisible()
+      await expect(page.getByText(/bytes, 120 × 120/).first()).toBeVisible()
+      await expect(async () => {
+        const drawing = await preview.boundingBox()
+        const button = await remove.boundingBox()
+        if (!drawing || !button) throw new Error('Missing Studio drawing or remove control')
+        expect(button.y).toBeGreaterThanOrEqual(drawing.y + drawing.height)
+        expect(button.x).toBeGreaterThanOrEqual(0)
+        expect(button.x + button.width).toBeLessThanOrEqual(width)
+      }).toPass({timeout: 5000})
       await page.screenshot({path: join(shotsDirectory, `studio-logo-${colorScheme}-${width}.png`)})
     })
   }

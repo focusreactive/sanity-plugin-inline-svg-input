@@ -6,6 +6,109 @@ import {expect, test} from '@playwright/test'
 const fixturePath = (name: string) => join(process.cwd(), 'test/fixtures', name)
 
 test.describe('inline SVG input in the harness', () => {
+  test('keyboard users can choose and remove a drawing', async ({page}) => {
+    await page.goto('/')
+    const field = page.getByTestId('field')
+    const input = field.locator('input[type="file"]')
+    await expect(input).toBeEnabled()
+    await page.keyboard.press('Tab')
+    await expect(input).toBeFocused()
+    await expect(field.getByText('Upload SVG')).toHaveCSS('outline-style', 'solid')
+    const chooser = page.waitForEvent('filechooser')
+    await page.keyboard.press('Enter')
+    await (await chooser).setFiles(fixturePath('logo.svg'))
+    const remove = field.getByRole('button', {name: 'Remove SVG'})
+    await expect(remove).toBeVisible()
+    await page.keyboard.press('Tab')
+    await expect(remove).toBeFocused()
+    page.once('dialog', (dialog) => void dialog.accept())
+    await page.keyboard.press('Space')
+    await expect(page.getByTestId('stored-value')).toHaveText('(unset)')
+  })
+
+  test('legacy stored markup renders safely in both the field and the array', async ({page}) => {
+    await page.goto('/?value=hostile')
+    const field = page.getByTestId('field')
+    const array = page.getByTestId('array-preview')
+    await expect(field.locator('svg circle')).toBeVisible()
+    await expect(array.locator('svg circle')).toBeVisible()
+    await expect(
+      field.or(array).locator('script, foreignObject, iframe, [onclick], [onload]'),
+    ).toHaveCount(0)
+    await expect(page.getByTestId('stored-value')).toHaveJSProperty(
+      'textContent',
+      readFileSync(fixturePath('hostile.svg'), 'utf8'),
+    )
+  })
+
+  test('pasting replaces the value exactly while stripping scripts from the preview', async ({
+    page,
+  }) => {
+    await page.goto('/?value=logo')
+    const field = page.getByTestId('field')
+    const input = field.locator('input[type="file"]')
+    const markup = '  ' + readFileSync(fixturePath('hostile.svg'), 'utf8') + '\n'
+    await input.focus()
+    await input.evaluate((element, text) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', text)
+      element.dispatchEvent(
+        new ClipboardEvent('paste', {clipboardData, bubbles: true, cancelable: true}),
+      )
+    }, markup)
+    await expect(page.getByTestId('stored-value')).toHaveJSProperty('textContent', markup)
+    await expect(field.locator('svg rect')).toBeVisible()
+    await expect(field.locator('script, [onclick], [onload]')).toHaveCount(0)
+  })
+
+  test('a renamed PNG leaves the previous drawing intact until a valid file is dropped', async ({
+    page,
+  }) => {
+    await page.goto('/?value=logo')
+    const field = page.getByTestId('field')
+    await field.locator('input[type="file"]').setInputFiles({
+      name: 'fake.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    })
+    await expect(field.getByRole('alert')).toContainText(/valid SVG/i)
+    await expect(field.locator('svg circle')).toBeVisible()
+    await expect(page.getByTestId('stored-value')).toHaveJSProperty(
+      'textContent',
+      readFileSync(fixturePath('logo.svg'), 'utf8'),
+    )
+    const markup = '<svg width="32" height="16"><rect width="32" height="16"/></svg>'
+    const dataTransfer = await page.evaluateHandle((text) => {
+      const transfer = new DataTransfer()
+      transfer.items.add(new File([text], 'drawing.svg', {type: 'image/svg+xml'}))
+      return transfer
+    }, markup)
+    const preview = field.locator('svg')
+    await preview.dispatchEvent('dragover', {dataTransfer})
+    await preview.dispatchEvent('drop', {dataTransfer})
+    await dataTransfer.dispose()
+    await expect(page.getByTestId('stored-value')).toHaveJSProperty('textContent', markup)
+    await expect(field.getByRole('alert')).toHaveCount(0)
+    await expect(field.getByText(/32 × 16/)).toBeVisible()
+  })
+
+  test('the query size warning starts one UTF-8 byte above 100 KiB', async ({page}) => {
+    await page.goto('/')
+    const field = page.getByTestId('field')
+    const limit = '<svg viewBox="0 0 24 12"><title>a</title></svg>'.padEnd(102400)
+    const upload = async (markup: string) => {
+      await field
+        .locator('input[type="file"]')
+        .setInputFiles({name: 'large.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(markup)})
+      await expect(field.getByText(Buffer.byteLength(markup) + ' bytes, 24 × 12')).toBeVisible()
+    }
+    const warning = field.getByText(/each query/)
+    await upload(limit)
+    await expect(warning).toHaveCount(0)
+    await upload(limit.replace('>a<', '>é<'))
+    await expect(warning).toBeVisible()
+  })
+
   test('uploading a file stores its text and previews it', async ({page}) => {
     await page.goto('/')
     const field = page.getByTestId('field')
@@ -71,12 +174,9 @@ test.describe('inline SVG input in the harness', () => {
         if (!button || !image) throw new Error('Expected both the button and the image on screen')
 
         expect(image.height).toBeGreaterThan(50)
-        const apart =
-          button.y + button.height <= image.y ||
-          image.y + image.height <= button.y ||
-          button.x + button.width <= image.x ||
-          image.x + image.width <= button.x
-        expect(apart, JSON.stringify({button, image})).toBe(true)
+        expect(button.y).toBeGreaterThanOrEqual(image.y + image.height)
+        expect(button.x).toBeGreaterThanOrEqual(0)
+        expect(button.x + button.width).toBeLessThanOrEqual(width)
       })
     }
   }
