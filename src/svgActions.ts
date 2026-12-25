@@ -1,4 +1,4 @@
-function parseDrawing(markup: string) {
+export function parseDrawing(markup: string) {
   const drawing = new DOMParser().parseFromString(markup, 'image/svg+xml')
   if (
     drawing.doctype ||
@@ -10,28 +10,9 @@ function parseDrawing(markup: string) {
   return drawing
 }
 
-export function optimizeSvg(markup: string) {
-  const drawing = parseDrawing(markup)
-  if (!drawing || drawing.querySelector('script,foreignObject')) return markup
-  // XML serialization can replace CSS combinators with character references.
-  for (const style of drawing.querySelectorAll('style')) {
-    if (/[<>&]/.test(style.textContent ?? '')) return markup
-  }
-  // Restrict whitespace removal to structural containers. Text, CSS, path data,
-  // IDs and SMIL timing references can all affect animation.
-  for (const container of drawing.querySelectorAll(
-    'svg,g,defs,symbol,clipPath,mask,linearGradient,radialGradient',
-  )) {
-    for (const child of Array.from(container.childNodes)) {
-      if (child.nodeType === Node.TEXT_NODE && !child.textContent?.trim()) child.remove()
-      if (
-        child.nodeType === Node.COMMENT_NODE &&
-        !/!|copyright|license|©|@preserve/i.test(child.textContent ?? '')
-      )
-        child.remove()
-    }
-  }
-  return new XMLSerializer().serializeToString(drawing)
+export async function optimizeSvg(markup: string) {
+  const optimizer = await import('./optimizeSvg')
+  return optimizer.optimizeSvg(markup)
 }
 
 const shapes = new Set(['path', 'circle', 'rect', 'ellipse', 'polygon', 'polyline', 'line'])

@@ -166,7 +166,7 @@ export const InlineSvgInput = ({
 
   useEffect(() => {
     revision.current++
-  }, [id, value, readOnly])
+  }, [id, value, readOnly, options?.optimize])
 
   const applyMarkup = (markup: string) => {
     setComparison(null)
@@ -263,14 +263,28 @@ export const InlineSvgInput = ({
                   {options?.optimize === true && (
                     <button
                       type="button"
-                      onClick={() => {
-                        const markup = optimizeSvg(value)
-                        const result = inspectSvg(markup)
-                        setComparison(
-                          result && result.bytes < metadata.bytes
-                            ? {id, original: value, markup, bytes: result.bytes}
-                            : {id, original: value, markup: value, bytes: metadata.bytes},
-                        )
+                      onClick={async () => {
+                        const request = ++revision.current
+                        setError(null)
+                        const original = {id, original: value, markup: value, bytes: metadata.bytes}
+                        try {
+                          const markup = await optimizeSvg(value)
+                          if (request !== revision.current) return
+                          const result = inspectSvg(markup)
+                          if (inputRef.current)
+                            setComparison(
+                              result && result.bytes < metadata.bytes
+                                ? {...original, markup, bytes: result.bytes}
+                                : original,
+                            )
+                        } catch {
+                          if (request === revision.current && inputRef.current)
+                            setError({
+                              id,
+                              value,
+                              message: 'Could not optimize this SVG. Try again.',
+                            })
+                        }
                       }}
                     >
                       Optimize SVG

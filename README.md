@@ -91,7 +91,9 @@ defineField({
 })
 ```
 
-**Optimize SVG** compares byte counts before you choose a smaller copy or keep the original. It removes structural whitespace and ordinary comments, leaving path data and animation timing alone. Already compact files may have no savings. The saved file can still animate as an image even when sanitization removes animation attributes from the inline preview.
+**Optimize SVG** loads the optimizer on demand. SVGO compresses static paths while retaining IDs, the viewBox, accessible names and license comments. Drawings with text, style blocks or animation get conservative whitespace cleanup instead. The saved file can still animate as an image even when sanitization removes animation attributes from the inline preview.
+
+Studio offers a smaller copy only if the browser can compare both drawings and their pixels match within a small tolerance. The check samples up to 512 pixels per side. It cannot cover every animation frame, zoom level or site stylesheet. Review the preview and byte counts before accepting, or choose **Keep original**.
 
 **Use text color** replaces a simple icon's single solid paint with `currentColor`. The icon then inherits the page's text color. The action skips multicolor artwork, gradients and CSS-driven drawings. Both actions are off by default and save plain SVG strings.
 
