@@ -113,8 +113,20 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect.poll(savedIcon, {timeout: 30000}).toBe(rotatingCompass)
       await button('Optimize SVG').click()
       await button('Use smaller version').click()
-      await expect.poll(savedIcon, {timeout: 30000}).not.toBe(rotatingCompass)
-      const optimizedAnimation = await savedIcon()
+      // The query can briefly return the previous upload while the draft is indexed.
+      let optimizedAnimation = ''
+      await expect
+        .poll(
+          async () => {
+            optimizedAnimation = (await savedIcon()) ?? ''
+            return (
+              optimizedAnimation !== rotatingCompass &&
+              optimizedAnimation.includes('animateTransform')
+            )
+          },
+          {timeout: 30000},
+        )
+        .toBe(true)
       expect(optimizedAnimation).toContain('animateTransform')
       expect(Buffer.byteLength(optimizedAnimation)).toBeLessThan(Buffer.byteLength(rotatingCompass))
       // The Studio sanitizes previews. Check playback of the saved file in an isolated image.
