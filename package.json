@@ -1,6 +1,6 @@
 {
   "name": "@focus-reactive/sanity-plugin-inline-svg-input",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Sanity plugin to upload and preview inline SVGs",
   "keywords": [
     "custom",
@@ -13,7 +13,7 @@
     "svg-input",
     "upload"
   ],
-  "homepage": "https://www.sanity.io/plugins/sanity-plugin-inline-svg-input",
+  "homepage": "https://www.sanity.io/exchange/inline-svg-input",
   "bugs": {
     "url": "https://github.com/focusreactive/sanity-plugin-inline-svg-input/issues"
   },
