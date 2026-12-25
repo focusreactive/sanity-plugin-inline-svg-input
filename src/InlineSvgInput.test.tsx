@@ -4,6 +4,9 @@ import {afterEach, describe, expect, it, vi} from 'vitest'
 
 import {fixture} from '../test/fixture'
 import {InlineSvgInput} from './InlineSvgInput'
+import {sameAppearance} from './sameAppearance'
+
+vi.mock('./sameAppearance', () => ({sameAppearance: vi.fn(async () => true)}))
 
 function renderInput(props: Partial<StringInputProps> = {}) {
   const onChange = vi.fn()
@@ -22,9 +25,84 @@ function renderInput(props: Partial<StringInputProps> = {}) {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.clearAllMocks()
 })
 
 describe('InlineSvgInput', () => {
+  const icon = '<svg>   <path fill="#123"/>  </svg>'
+  const enabled = {
+    name: 'inlineSvg',
+    jsonType: 'string',
+    options: {optimize: true, currentColor: true},
+  } as unknown as StringInputProps['schemaType']
+
+  it.each([{}, {readOnly: true, schemaType: enabled}])(
+    'switches backgrounds without enabling edits or patching the value',
+    (props) => {
+      const {container, onChange} = renderInput({value: icon, ...props})
+      for (const choice of ['Dark', 'Light', 'Studio']) {
+        const button = screen.getByText(choice)
+        fireEvent.click(button)
+        expect(button.getAttribute('aria-pressed')).toBe('true')
+        expect(container.querySelector('svg')?.parentElement?.dataset.background).toBe(choice)
+      }
+      expect(screen.queryByText('Optimize SVG')).toBeNull()
+      expect(screen.queryByText('Use text color')).toBeNull()
+      expect(onChange).not.toHaveBeenCalled()
+    },
+  )
+
+  it('only writes a smaller result after acceptance', async () => {
+    const {onChange} = renderInput({value: icon, schemaType: enabled})
+    fireEvent.click(screen.getByText('Optimize SVG'))
+    expect((await screen.findByRole('status')).textContent).toBe(
+      `Original ${icon.length} bytes, optimized ${icon.length - 5} bytes`,
+    )
+    fireEvent.click(screen.getByText('Keep original'))
+    fireEvent.click(screen.getByText('Optimize SVG'))
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByText('Use smaller version'))
+    expect(onChange).toHaveBeenCalledWith(set('<svg><path fill="#123"/></svg>'))
+  })
+
+  it('does not offer to save an unchanged drawing', async () => {
+    const {onChange} = renderInput({value: '<svg/>', schemaType: enabled})
+    fireEvent.click(screen.getByText('Optimize SVG'))
+    await screen.findByText('No smaller version available.')
+    expect(screen.queryByText('Use smaller version')).toBeNull()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('rejects a smaller result when its rendering changes', async () => {
+    vi.mocked(sameAppearance).mockResolvedValueOnce(false)
+    renderInput({value: icon, schemaType: enabled})
+    fireEvent.click(screen.getByText('Optimize SVG'))
+    await screen.findByText('No smaller version available.')
+    expect(sameAppearance).toHaveBeenCalledWith(icon, '<svg><path fill="#123"/></svg>')
+    expect(screen.queryByText('Use smaller version')).toBeNull()
+  })
+
+  it('discards a comparison that finishes after a paste', async () => {
+    const pending = Promise.withResolvers<boolean>()
+    vi.mocked(sameAppearance).mockReturnValueOnce(pending.promise)
+    renderInput({value: icon, schemaType: enabled})
+    fireEvent.click(screen.getByText('Optimize SVG'))
+    await waitFor(() => expect(vi.mocked(sameAppearance).mock.lastCall).toBeDefined())
+    fireEvent.paste(screen.getByLabelText('Replace SVG'), {
+      clipboardData: {getData: () => '<svg/>'},
+    })
+    await act(async () => pending.resolve(true))
+    expect(screen.queryByText('Use smaller version')).toBeNull()
+  })
+
+  it('offers text color for a solid icon only', () => {
+    const {onChange, unmount} = renderInput({value: icon, schemaType: enabled})
+    fireEvent.click(screen.getByText('Use text color'))
+    expect(onChange).toHaveBeenCalledWith(set(icon.replace('#123', 'currentColor')))
+    unmount()
+    renderInput({value: fixture('logo.svg'), schemaType: enabled})
+    expect(screen.queryByText('Use text color')).toBeNull()
+  })
   it('keeps the previous drawing after a disguised PNG or malformed paste', async () => {
     const {container, onChange} = renderInput({value: fixture('logo.svg')})
     const input = screen.getByLabelText('Replace SVG')

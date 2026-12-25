@@ -79,6 +79,24 @@ export default defineConfig({
 
 Choose a file, drop it on the field or focus the field and paste SVG markup. Invalid replacements leave the previous value intact. The preview shows the UTF-8 size and dimensions when available (falling back to the viewBox). Above 100 KiB the field suggests optimization because every query that selects the field carries the full text. Existing strings need no migration.
 
+### Check an icon against different backgrounds
+
+Choose **Light** or **Dark** under the drawing. This changes only the preview. To offer optional edits, enable either action on an individual field.
+
+```ts
+defineField({
+  name: 'icon',
+  type: 'inlineSvg',
+  options: {optimize: true, currentColor: true},
+})
+```
+
+**Optimize SVG** loads the optimizer on demand. Static files use SVGO's default preset with safeguards for IDs, classes, the viewBox, accessible names and license comments. If the result differs, Studio retries with fewer changes. Animated files get conservative whitespace cleanup. The saved file can still animate as an image even when sanitization removes animation attributes from the inline preview.
+
+Studio offers a smaller copy only if the browser can compare both drawings and their pixels match within a small tolerance. The check samples up to 512 pixels per side. It cannot cover every animation frame, zoom level or site stylesheet. Review the preview and byte counts before accepting, or choose **Keep original**.
+
+**Use text color** replaces a simple icon's single solid paint with `currentColor`. The icon then inherits the page's text color. The action skips multicolor artwork, gradients and CSS-driven drawings. Both actions are off by default and save plain SVG strings.
+
 ### Share an SVG across documents
 
 Replace `inlineSvgInput()` with `inlineSvgInput({sharedSvg: true})` in your Studio plugins. Add a new field such as `{name: 'logo', type: 'svgReference'}` to your page schema. Existing `inlineSvg` fields still store strings.
@@ -99,7 +117,7 @@ export function PageLogo({logo}: {logo: string | null}) {
 }
 ```
 
-Studio isolates each shared thumbnail. The inline preview component, including on the server, preserves SVG IDs. If two logos use the same ID, they can share the wrong gradient or accessible label. Give each rendered copy unique IDs and update matching references such as `url(#logo-gradient)` and `aria-labelledby="logo-title"`.
+Studio isolates each shared thumbnail. The inline preview component scopes gradient, title and description IDs to each copy, including on the server. Give independent React roots distinct `identifierPrefix` values and reuse each prefix during hydration. Use ordinary local references such as `url(#logo-gradient)`. Embedded styles require browser support for CSS `@scope`. Ordinary class rules are scoped, but global at-rules, CSS ID selectors and escaped references are outside this support.
 
 ## Preview
 
