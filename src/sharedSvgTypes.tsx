@@ -1,7 +1,7 @@
 import {useCallback} from 'react'
 import {defineField, defineType} from 'sanity'
 
-import {sanitizeSvg} from './svg'
+import {backdrop, svgVisibility, prepareThumbnail} from './svgVisibility'
 
 function SharedSvgThumbnail({artwork}: {artwork?: string}) {
   const renderThumbnail = useCallback(
@@ -9,13 +9,28 @@ function SharedSvgThumbnail({artwork}: {artwork?: string}) {
       if (!host || !artwork) return
       // Different uploads can reuse the same gradient and accessible label IDs.
       const root = host.shadowRoot ?? host.attachShadow({mode: 'open'})
-      root.innerHTML = `<style>svg { width: 100%; height: 100%; display: block; }</style>${sanitizeSvg(artwork)}`
+      const {markup, contrast} = svgVisibility(artwork, true)
+      host.style.backgroundColor = contrast ? backdrop[contrast] : ''
+      root.innerHTML = `<style>svg { width: 100%; height: 100%; display: block; }</style>${markup}`
+      prepareThumbnail(root)
     },
     [artwork],
   )
 
   if (!artwork) return null
-  return <div ref={renderThumbnail} style={{width: '100%', height: '100%'}} />
+  return (
+    <div
+      data-svg-thumbnail=""
+      ref={renderThumbnail}
+      style={{
+        boxSizing: 'border-box',
+        padding: 2,
+        overflow: 'hidden',
+        width: '100%',
+        height: '100%',
+      }}
+    />
+  )
 }
 
 export const svgAsset = defineType({

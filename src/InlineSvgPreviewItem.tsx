@@ -2,6 +2,7 @@ import type {PreviewProps} from 'sanity'
 import {css, styled} from 'styled-components'
 
 import {InlineSvgPreviewComponent} from './InlineSvgPreviewComponent'
+import {backdrop, svgVisibility, prepareThumbnail} from './svgVisibility'
 
 const Container = styled.div`
   display: flex;
@@ -20,7 +21,9 @@ const IconStyle = css`
   flex-shrink: 0;
 `
 
-const Icon = styled(InlineSvgPreviewComponent)`
+const Icon = styled.div`
+  padding: 2px;
+  overflow: hidden;
   ${IconStyle}
 `
 
@@ -69,9 +72,25 @@ export const InlineSvgPreviewItem = ({
     )
   }
 
+  const thumbnail = icon ? svgVisibility(icon, true) : null
   return (
     <Container>
-      {icon ? <Icon value={icon} /> : <IconStub />}
+      {thumbnail ? (
+        <Icon
+          ref={(host) => {
+            prepareThumbnail(host)
+          }}
+          data-svg-thumbnail=""
+          style={{backgroundColor: thumbnail.contrast ? backdrop[thumbnail.contrast] : undefined}}
+        >
+          <InlineSvgPreviewComponent
+            style={{width: '100%', height: '100%'}}
+            value={thumbnail.markup}
+          />
+        </Icon>
+      ) : (
+        <IconStub />
+      )}
 
       <TextContainer>
         {title ? <Title>{title}</Title> : <Title $empty>Untitled</Title>}
