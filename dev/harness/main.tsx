@@ -112,6 +112,23 @@ const root = document.querySelector('#root')
 if (!root) throw new Error('Missing #root')
 createRoot(root).render(
   <StrictMode>
-    <Harness />
+    {params.has('gradients') ? (
+      ['red', 'blue'].map((color) => (
+        <InlineSvgPreviewComponent
+          key={color}
+          style={{width: 40, height: 40}}
+          value={`<svg viewBox="0 0 1 1">
+            <linearGradient id="paint"><stop stop-color="${color}"/></linearGradient>
+            ${
+              params.get('gradients') === 'class'
+                ? '<style>.cls-1{fill:url(#paint)}</style><rect width="1" height="1" class="cls-1"/>'
+                : '<rect width="1" height="1" fill="url(#paint)"/>'
+            }
+          </svg>`}
+        />
+      ))
+    ) : (
+      <Harness />
+    )}
   </StrictMode>,
 )

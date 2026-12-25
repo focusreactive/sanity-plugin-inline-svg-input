@@ -25,6 +25,57 @@ afterEach(() => {
 })
 
 describe('InlineSvgInput', () => {
+  const icon = '<svg>   <path fill="#123"/>  </svg>'
+  const enabled = {
+    name: 'inlineSvg',
+    jsonType: 'string',
+    options: {optimize: true, currentColor: true},
+  } as unknown as StringInputProps['schemaType']
+
+  it.each([{}, {readOnly: true, schemaType: enabled}])(
+    'switches backgrounds without enabling edits or patching the value',
+    (props) => {
+      const {container, onChange} = renderInput({value: icon, ...props})
+      for (const choice of ['Dark', 'Light', 'Studio']) {
+        const button = screen.getByText(choice)
+        fireEvent.click(button)
+        expect(button.getAttribute('aria-pressed')).toBe('true')
+        expect(container.querySelector('svg')?.parentElement?.dataset.background).toBe(choice)
+      }
+      expect(screen.queryByText('Optimize SVG')).toBeNull()
+      expect(screen.queryByText('Use text color')).toBeNull()
+      expect(onChange).not.toHaveBeenCalled()
+    },
+  )
+
+  it('only writes a smaller result after acceptance', () => {
+    const {onChange} = renderInput({value: icon, schemaType: enabled})
+    fireEvent.click(screen.getByText('Optimize SVG'))
+    expect(screen.getByRole('status').textContent).toBe(
+      `Original ${icon.length} bytes, optimized ${icon.length - 5} bytes`,
+    )
+    fireEvent.click(screen.getByText('Keep original'))
+    fireEvent.click(screen.getByText('Optimize SVG'))
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Use smaller version'))
+    expect(onChange).toHaveBeenCalledWith(set('<svg><path fill="#123"/></svg>'))
+  })
+
+  it('does not offer to save an unchanged drawing', () => {
+    const {onChange} = renderInput({value: '<svg/>', schemaType: enabled})
+    fireEvent.click(screen.getByText('Optimize SVG'))
+    expect(screen.queryByText('Use smaller version')).toBeNull()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('offers text color for a solid icon only', () => {
+    const {onChange, unmount} = renderInput({value: icon, schemaType: enabled})
+    fireEvent.click(screen.getByText('Use text color'))
+    expect(onChange).toHaveBeenCalledWith(set(icon.replace('#123', 'currentColor')))
+    unmount()
+    renderInput({value: fixture('logo.svg'), schemaType: enabled})
+    expect(screen.queryByText('Use text color')).toBeNull()
+  })
   it('keeps the previous drawing after a disguised PNG or malformed paste', async () => {
     const {container, onChange} = renderInput({value: fixture('logo.svg')})
     const input = screen.getByLabelText('Replace SVG')

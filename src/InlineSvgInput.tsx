@@ -3,6 +3,7 @@ import {set, unset, type StringInputProps} from 'sanity'
 import {styled} from 'styled-components'
 
 import {inspectSvg, readSvgFile, sanitizeSvg} from './svg'
+import {optimizeSvg, withTextColor} from './svgActions'
 
 const Container = styled.div`
   position: relative;
@@ -47,6 +48,15 @@ const Preview = styled.div`
   overflow: hidden;
   contain: paint;
 
+  &[data-background='Light'] {
+    background: white;
+    color: #171717;
+  }
+  &[data-background='Dark'] {
+    background: #171717;
+    color: white;
+  }
+
   > svg {
     width: 90%;
     height: 85%;
@@ -84,6 +94,11 @@ const Controls = styled.div`
     background: color-mix(in srgb, currentColor 7%, transparent);
   }
 
+  button[aria-pressed='true'] {
+    background: var(--card-fg-color, #171717);
+    color: var(--card-bg-color, white);
+  }
+
   input:focus-visible + label,
   button:focus-visible {
     outline: 2px solid var(--card-focus-ring-color, currentColor);
@@ -101,13 +116,49 @@ const Controls = styled.div`
   }
 `
 
-export const InlineSvgInput = ({id, value, onChange, focused, readOnly}: StringInputProps) => {
+export const InlineSvgInput = ({
+  id,
+  value,
+  onChange,
+  focused,
+  readOnly,
+  schemaType,
+}: StringInputProps) => {
+  const fieldOptions = schemaType.options
+  const options = {
+    optimize: fieldOptions && 'optimize' in fieldOptions && fieldOptions.optimize === true,
+    currentColor:
+      fieldOptions && 'currentColor' in fieldOptions && fieldOptions.currentColor === true,
+  }
+  const [background, setBackground] = useState('Studio')
+  const [comparison, setComparison] = useState<{
+    id: string
+    original: string
+    markup: string
+    bytes: number
+  } | null>(null)
+  if (
+    comparison &&
+    (comparison.id !== id ||
+      comparison.original !== value ||
+      readOnly ||
+      options?.optimize !== true)
+  )
+    setComparison(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const revision = useRef(0)
   const [error, setError] = useState<{id: string; value?: string; message: string} | null>(null)
   if (error && (error.id !== id || error.value !== value || readOnly)) setError(null)
   const metadata = useMemo(() => (value ? inspectSvg(value) : null), [value])
-  const preview = useMemo(() => (value ? sanitizeSvg(value) : ''), [value])
+  const textColor = useMemo(
+    () =>
+      value && metadata && !readOnly && options?.currentColor === true
+        ? withTextColor(value)
+        : null,
+    [value, metadata, readOnly, options?.currentColor],
+  )
+  const displayed = comparison?.markup ?? value
+  const preview = useMemo(() => (displayed ? sanitizeSvg(displayed) : ''), [displayed])
 
   useEffect(() => {
     if (focused) inputRef.current?.focus()
@@ -118,6 +169,7 @@ export const InlineSvgInput = ({id, value, onChange, focused, readOnly}: StringI
   }, [id, value, readOnly])
 
   const applyMarkup = (markup: string) => {
+    setComparison(null)
     if (!inspectSvg(markup)) {
       setError({
         id,
@@ -163,7 +215,84 @@ export const InlineSvgInput = ({id, value, onChange, focused, readOnly}: StringI
         applyMarkup(event.clipboardData.getData('text/plain'))
       }}
     >
-      {value && <Preview dangerouslySetInnerHTML={{__html: preview}} />}
+      {value && (
+        <>
+          <Preview data-background={background} dangerouslySetInnerHTML={{__html: preview}} />
+          <Controls
+            as="fieldset"
+            style={{border: 0, margin: 0, minWidth: 0}}
+            aria-label="Preview background"
+          >
+            {['Studio', 'Light', 'Dark'].map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                aria-pressed={background === choice}
+                onClick={() => setBackground(choice)}
+              >
+                {choice}
+              </button>
+            ))}
+          </Controls>
+          {metadata && !readOnly && (options?.optimize === true || textColor) && (
+            <Controls>
+              {comparison ? (
+                <>
+                  <output>
+                    {comparison.bytes < metadata.bytes
+                      ? `Original ${metadata.bytes} bytes, optimized ${comparison.bytes} bytes`
+                      : 'No smaller version available.'}
+                  </output>
+                  {comparison.bytes < metadata.bytes && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        revision.current++
+                        applyMarkup(comparison.markup)
+                      }}
+                    >
+                      Use smaller version
+                    </button>
+                  )}
+                  <button type="button" onClick={() => setComparison(null)}>
+                    Keep original
+                  </button>
+                </>
+              ) : (
+                <>
+                  {options?.optimize === true && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const markup = optimizeSvg(value)
+                        const result = inspectSvg(markup)
+                        setComparison(
+                          result && result.bytes < metadata.bytes
+                            ? {id, original: value, markup, bytes: result.bytes}
+                            : {id, original: value, markup: value, bytes: metadata.bytes},
+                        )
+                      }}
+                    >
+                      Optimize SVG
+                    </button>
+                  )}
+                  {textColor && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        revision.current++
+                        applyMarkup(textColor)
+                      }}
+                    >
+                      Use text color
+                    </button>
+                  )}
+                </>
+              )}
+            </Controls>
+          )}
+        </>
+      )}
       <Controls>
         <input
           accept=".svg"
