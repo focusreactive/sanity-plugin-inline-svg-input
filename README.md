@@ -79,6 +79,28 @@ export default defineConfig({
 
 Choose a file, drop it on the field or focus the field and paste SVG markup. Invalid replacements leave the previous value intact. The preview shows the UTF-8 size and dimensions when available (falling back to the viewBox). Above 100 KiB the field suggests optimization because every query that selects the field carries the full text. Existing strings need no migration.
 
+### Share an SVG across documents
+
+Replace `inlineSvgInput()` with `inlineSvgInput({sharedSvg: true})` in your Studio plugins. Add a new field such as `{name: 'logo', type: 'svgReference'}` to your page schema. Existing `inlineSvg` fields still store strings.
+
+In Studio, create an **SVG asset** (`svgAsset`), give it a title, upload the artwork and publish it. Select it in the logo field. The reference is strong, so Sanity prevents deletion while the asset is in use. Publish new artwork once and every page gets it on the next fresh query.
+
+```groq
+*[_type == "page"]{title, "logo": logo->artwork}
+```
+
+The query returns the original SVG text. On a Node.js server, pass it through the preview component to sanitize it before rendering.
+
+```tsx
+import {InlineSvgPreviewComponent} from '@focus-reactive/sanity-plugin-inline-svg-input/preview'
+
+export function PageLogo({logo}: {logo: string | null}) {
+  return logo ? <InlineSvgPreviewComponent value={logo} /> : null
+}
+```
+
+Studio isolates each shared thumbnail. The inline preview component, including on the server, preserves SVG IDs. If two logos use the same ID, they can share the wrong gradient or accessible label. Give each rendered copy unique IDs and update matching references such as `url(#logo-gradient)` and `aria-labelledby="logo-title"`.
+
 ## Preview
 
 The sections below describe how to preview your SVG within arrays, objects or your own custom preview component.
