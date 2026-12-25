@@ -31,7 +31,7 @@ Stored values and the public API are the same, so there is no content migration 
 
 Studio v7 itself asks for more: React 19.3.1, `styled-components` 6.7 and Node.js 22.21 or newer.
 
-A website that imports `InlineSvgPreviewComponent` without a Studio of its own still gets `sanity` installed as a peer dependency. npm picks v7, so on React 19.2 add `sanity@6` to that project, otherwise the install stops with an `ERESOLVE` error.
+For a Next.js Server Component on Node.js, import the component from `@focus-reactive/sanity-plugin-inline-svg-input/preview`. This entry works without Sanity or styled-components installed. The original package entry still works in Studio.
 
 ## Installation
 
@@ -77,7 +77,7 @@ export default defineConfig({
 }
 ```
 
-That's it! Now you can use this field to upload SVG images and see the preview in your Sanity Studio.
+Choose a file, drop it on the field or focus the field and paste SVG markup. Invalid replacements leave the previous value intact. The preview shows the UTF-8 size and dimensions when available (falling back to the viewBox). Above 100 KiB the field suggests optimization because every query that selects the field carries the full text. Existing strings need no migration.
 
 ## Preview
 
@@ -154,7 +154,7 @@ It accepts the following props:
 - `value` [string] - inline SVG
 
 ```tsx
-import {InlineSvgPreviewComponent} from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {InlineSvgPreviewComponent} from '@focus-reactive/sanity-plugin-inline-svg-input/preview'
 
 export const PreviewComponent = ({value}) => {
   return (
@@ -171,7 +171,7 @@ To customize the preview component, you can either:
 - Extend default styles with `styled-components`
 
 ```tsx
-import {InlineSvgPreviewComponent} from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {InlineSvgPreviewComponent} from '@focus-reactive/sanity-plugin-inline-svg-input/preview'
 import styled from 'styled-components'
 
 const StyledInlineSvg = styled(InlineSvgPreviewComponent)`

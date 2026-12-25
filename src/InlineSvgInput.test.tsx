@@ -25,6 +25,47 @@ afterEach(() => {
 })
 
 describe('InlineSvgInput', () => {
+  it('keeps the previous drawing after a disguised PNG or malformed paste', async () => {
+    const {container, onChange} = renderInput({value: fixture('logo.svg')})
+    const input = screen.getByLabelText('Replace SVG')
+    const file = new File([new Uint8Array([137, 80, 78, 71])], 'logo.svg', {type: 'image/svg+xml'})
+    fireEvent.change(input, {target: {files: [file]}})
+    expect((await screen.findByRole('alert')).textContent).toMatch(/valid SVG/)
+    fireEvent.paste(input, {clipboardData: {getData: () => '<svg><g></svg>'}})
+    expect(onChange).not.toHaveBeenCalled()
+    expect(container.querySelector('svg circle')).not.toBeNull()
+  })
+
+  it('accepts paste and drop without rewriting the text', async () => {
+    const {onChange} = renderInput()
+    const input = screen.getByLabelText('Upload SVG')
+    const markup = '  <svg/>\n'
+    fireEvent.paste(input, {clipboardData: {getData: () => markup}})
+    expect(onChange).toHaveBeenCalledWith(set(markup))
+    const drawing = fixture('hostile.svg')
+    fireEvent.drop(input, {dataTransfer: {files: [new File([drawing], 'drawing.svg')]}})
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(set(drawing)))
+  })
+
+  it('ignores paste and drop while read-only', async () => {
+    const {onChange} = renderInput({readOnly: true})
+    const input = screen.getByLabelText('Upload SVG')
+    fireEvent.paste(input, {clipboardData: {getData: () => '<svg/>'}})
+    fireEvent.drop(input, {dataTransfer: {files: [new File(['<svg/>'], 'drawing.svg')]}})
+    await act(async () => {})
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('warns only above 100 KiB of UTF-8 text', () => {
+    const value = '<svg>a</svg>'.padEnd(102400)
+    renderInput({value})
+    expect(screen.queryByText(/each query/)).toBeNull()
+    cleanup()
+    renderInput({value: value.replace('a', 'é')})
+    expect(screen.getByText('102401 bytes')).toBeTruthy()
+    expect(screen.getByText(/each query/)).toBeTruthy()
+  })
+
   it('offers an upload button tied to the file input when the field is empty', () => {
     const {container} = renderInput()
     const label = screen.getByText('Upload SVG')

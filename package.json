@@ -34,11 +34,16 @@
       "source": "./src/index.ts",
       "default": "./dist/index.js"
     },
+    "./preview": {
+      "source": "./src/preview.ts",
+      "default": "./dist/preview.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
     "exports": {
       ".": "./dist/index.js",
+      "./preview": "./dist/preview.js",
       "./package.json": "./package.json"
     }
   },
@@ -58,7 +63,8 @@
     "watch": "pkg-utils watch --strict"
   },
   "dependencies": {
-    "dompurify": "^3.5.1"
+    "dompurify": "^3.5.1",
+    "isomorphic-dompurify": "2.26.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
@@ -88,6 +94,14 @@
     "react": "^19.2.2",
     "sanity": "^6.27.0 || ^7.0.0",
     "styled-components": "^6.1.15"
+  },
+  "peerDependenciesMeta": {
+    "sanity": {
+      "optional": true
+    },
+    "styled-components": {
+      "optional": true
+    }
   },
   "browserslist": "extends @sanity/browserslist-config",
   "engines": {
