@@ -2,10 +2,11 @@ import {useEffect, useMemo, useRef, useState} from 'react'
 import {set, unset, type StringInputProps} from 'sanity'
 import {styled} from 'styled-components'
 
-import {inspectSvg, readSvgFile, sanitizeSvg} from './svg'
+import {inspectSvg, readSvgFile} from './svg'
 import {optimizeSvg, withTextColor} from './svgActions'
-import {isolatedImage, previewDraft} from './svgDraft'
+import {previewDraft} from './svgDraft'
 import {SvgEditor} from './SvgEditor'
+import {backdrop, useSvgVisibility} from './svgVisibility'
 
 const Container = styled.div`
   position: relative;
@@ -26,7 +27,48 @@ const Container = styled.div`
   }
 `
 
-const Preview = styled.div`
+const Surface = styled.div`
+  &[data-contrast='light'] {
+    background-color: ${backdrop.light};
+    color: #171717;
+  }
+  &[data-contrast='dark'] {
+    background-color: ${backdrop.dark};
+    color: white;
+  }
+  &[data-contrast='neutral'] {
+    background-color: ${backdrop.neutral};
+    color: white;
+  }
+  &[data-sample-background='Light'] {
+    background: white;
+    color: #171717;
+  }
+  &[data-sample-background='Dark'] {
+    background: #171717;
+    color: white;
+  }
+`
+
+const Samples = styled(Surface)`
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 8px;
+  font-size: 12px;
+  span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+`
+
+const Preview = styled(Surface)`
   /* Derived from the surrounding Studio card, so the checkerboard follows light and dark mode
      without reading the theme in JavaScript. */
   --svg-bg-color: color-mix(in srgb, var(--card-fg-color, #171717) 7%, transparent);
@@ -172,10 +214,25 @@ export const InlineSvgInput = ({
       value && metadata && !readOnly && options.currentColor === true ? withTextColor(value) : null,
     [value, metadata, readOnly, options.currentColor],
   )
-  const displayed = comparison?.markup ?? value
-  const preview = useMemo(() => (displayed ? sanitizeSvg(displayed) : ''), [displayed])
-  const isolateStyles = (options.edit || options.editCode) && /<style\b/i.test(preview)
-
+  const [fix, setFix] = useState<{
+    id: string
+    original: string
+    markup: string
+    applied: boolean
+  } | null>(null)
+  if (
+    fix &&
+    (readOnly ||
+      id !== fix.id ||
+      (value !== fix.original && value !== fix.markup) ||
+      (!fix.applied && value !== fix.original))
+  )
+    setFix(null)
+  const pending = fix && !fix.applied ? fix : null
+  const displayed = pending?.markup ?? comparison?.markup ?? value
+  const visibility = useSvgVisibility(editing ? undefined : displayed, false, background)
+  const {warning, sample} = visibility
+  const surface = {...visibility.attributes, 'data-background': background, 'ref': visibility.host}
   useEffect(() => {
     if (focused) inputRef.current?.focus()
   }, [focused])
@@ -198,6 +255,7 @@ export const InlineSvgInput = ({
 
   const applyMarkup = (markup: string) => {
     setComparison(null)
+    setFix(null)
     if (!inspectSvg(markup)) {
       setError({
         id,
@@ -269,12 +327,27 @@ export const InlineSvgInput = ({
     >
       {value && (
         <>
-          {isolateStyles ? (
-            <Preview data-background={background}>
-              <img alt="SVG preview" src={isolatedImage(preview) ?? undefined} />
+          {visibility.image ? (
+            <Preview {...surface}>
+              <img alt="SVG preview" src={visibility.image} />
             </Preview>
           ) : (
-            <Preview data-background={background} dangerouslySetInnerHTML={{__html: preview}} />
+            <Preview {...surface} dangerouslySetInnerHTML={{__html: visibility.markup}} />
+          )}
+          {sample && (
+            <Samples
+              as="fieldset"
+              data-contrast={visibility?.contrast}
+              data-sample-background={background}
+              aria-label="Actual sizes"
+            >
+              {[16, 24, 32].map((size) => (
+                <span key={size}>
+                  <img alt="" data-svg-size={size} width={size} height={size} src={sample} />
+                  {size} px
+                </span>
+              ))}
+            </Samples>
           )}
           <Controls
             as="fieldset"
@@ -292,7 +365,59 @@ export const InlineSvgInput = ({
               </button>
             ))}
           </Controls>
+          {!comparison && warning && <p>{warning}</p>}
+          {!comparison &&
+            !readOnly &&
+            metadata &&
+            (pending ? (
+              <Controls>
+                <span>Preview of the fix. Check the actual sizes before applying.</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    revision.current++
+                    applyMarkup(pending.markup)
+                    setFix({...pending, applied: true})
+                  }}
+                >
+                  Apply fix
+                </button>
+                <button type="button" onClick={() => setFix(null)}>
+                  Cancel fix
+                </button>
+              </Controls>
+            ) : fix?.applied && fix.markup === value ? (
+              <Controls>
+                <button
+                  type="button"
+                  onClick={() => {
+                    revision.current++
+                    applyMarkup(fix.original)
+                  }}
+                >
+                  Restore original
+                </button>
+              </Controls>
+            ) : (
+              visibility?.repair && (
+                <Controls>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (visibility.repair) {
+                        revision.current++
+                        setError(null)
+                        setFix({id, original: value, markup: visibility.repair, applied: false})
+                      }
+                    }}
+                  >
+                    {visibility.action}
+                  </button>
+                </Controls>
+              )
+            ))}
           {metadata &&
+            !pending &&
             !readOnly &&
             (options?.optimize === true || textColor || options.edit || options.editCode) && (
               <Controls>

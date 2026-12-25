@@ -1,21 +1,43 @@
-import {useCallback} from 'react'
+import {useLayoutEffect} from 'react'
 import {defineField, defineType} from 'sanity'
 
-import {sanitizeSvg} from './svg'
+import {backdrop, useSvgVisibility, prepareThumbnail} from './svgVisibility'
+
+function renderThumbnail(element: HTMLDivElement, markup: string, image?: string | null) {
+  const root = element.shadowRoot ?? element.attachShadow({mode: 'open'})
+  root.innerHTML = `<style>svg,img { width: 100%; height: 100%; display: block; }</style>${markup}`
+  if (image) {
+    const picture = new Image()
+    picture.src = image
+    picture.alt = ''
+    root.append(picture)
+  }
+  prepareThumbnail(root)
+}
 
 function SharedSvgThumbnail({artwork}: {artwork?: string}) {
-  const renderThumbnail = useCallback(
-    (host: HTMLDivElement | null) => {
-      if (!host || !artwork) return
-      // Different uploads can reuse the same gradient and accessible label IDs.
-      const root = host.shadowRoot ?? host.attachShadow({mode: 'open'})
-      root.innerHTML = `<style>svg { width: 100%; height: 100%; display: block; }</style>${sanitizeSvg(artwork)}`
-    },
-    [artwork],
-  )
-
+  const {host, attributes, markup, contrast, image} = useSvgVisibility(artwork, true)
+  useLayoutEffect(() => {
+    const element = host.current
+    if (!element || !artwork) return
+    renderThumbnail(element, markup, image)
+  }, [host, artwork, markup, image])
   if (!artwork) return null
-  return <div ref={renderThumbnail} style={{width: '100%', height: '100%'}} />
+  return (
+    <div
+      data-svg-thumbnail=""
+      ref={host}
+      {...attributes}
+      style={{
+        backgroundColor: contrast ? backdrop[contrast] : undefined,
+        boxSizing: 'border-box',
+        padding: 2,
+        overflow: 'hidden',
+        width: '100%',
+        height: '100%',
+      }}
+    />
+  )
 }
 
 export const svgAsset = defineType({

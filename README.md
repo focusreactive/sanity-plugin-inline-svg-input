@@ -81,7 +81,11 @@ Choose a file, drop it on the field or focus the field and paste SVG markup. Inv
 
 ### Check an icon against different backgrounds
 
-Choose **Light** or **Dark** under the drawing. This changes only the preview. To offer optional edits, enable either action on an individual field.
+Studio checks the visible edges of the drawing against the current background and adds contrast where needed. Choose **Light** or **Dark** to override it, or **Studio** to switch back. Thumbnails can enlarge sparse drawings and thicken fine lines. Check the 16, 24 and 32 px samples under the large preview to judge the original at those widths. Site styles may differ.
+
+**Add viewBox** uses the file's pixel dimensions. **Trim empty space** fits a small drawing with a margin around its painted pixels, including paths and strokes. Studio skips automatic contrast and repairs for animation or when it can't measure the drawing. Review the samples and choose **Apply fix** or **Cancel fix**. **Restore original** is available while the field stays open and the repaired value hasn't changed. Previewing alone never updates a document.
+
+To offer optional edits, enable either action on an individual field.
 
 ```ts
 defineField({
