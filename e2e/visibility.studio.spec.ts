@@ -49,7 +49,7 @@ const examples = [
   {
     file: 'empty-space.svg',
     title: 'Empty space',
-    box: '480 480 40 40',
+    box: null,
     action: 'Trim empty space',
     warning: /Most of this SVG is empty space/,
   },
@@ -89,11 +89,53 @@ for (const colorScheme of ['light', 'dark'] as const) {
         const picture = page
           .locator('[data-svg-thumbnail]')
           .filter({has: page.locator('title', {hasText: asset.title})})
+        async function checkPreview(preview: Locator) {
+          await expect(preview).toHaveAttribute('data-svg-measured', 'true')
+          const box = await preview.locator('svg').getAttribute('viewBox')
+          if (asset.box) expect(box).toBe(asset.box)
+          else {
+            // Field and thumbnail sample at different resolutions. Both need a small margin.
+            const [left, top, width, height] = (box ?? '').split(' ').map(Number)
+            expect(left).toBeLessThan(480)
+            expect(top).toBeLessThan(480)
+            expect(left + width).toBeGreaterThan(520)
+            expect(top + height).toBeGreaterThan(520)
+            expect(Math.max(width, height)).toBeLessThan(65)
+          }
+          return box
+        }
+        const needsContrast = asset.file.startsWith('white') === (colorScheme === 'light')
         async function checkThumbnail(container: Locator) {
           const thumbnail = container.locator(picture)
           await expect(thumbnail).toBeVisible({timeout: 15000})
-          await expect(thumbnail).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-          await expect(thumbnail.locator('svg')).toHaveAttribute('viewBox', asset.box)
+          await checkPreview(thumbnail)
+          // A selected Studio row can provide enough contrast on its own.
+          const screenshot = await thumbnail.screenshot({animations: 'disabled', timeout: 5000})
+          const visiblePixels = await page.evaluate(async (png) => {
+            const image = new Image()
+            image.src = 'data:image/png;base64,' + png
+            await image.decode()
+            const canvas = document.createElement('canvas')
+            canvas.width = image.width
+            canvas.height = image.height
+            const context = canvas.getContext('2d')
+            if (!context) throw new Error('Cannot read thumbnail')
+            context.drawImage(image, 0, 0)
+            const {data} = context.getImageData(0, 0, image.width, image.height)
+            const padding = 4 * (image.width + 1)
+            let count = 0
+            for (let index = 0; index < data.length; index += 4) {
+              // The red badge and Studio selection blue can have similar brightness.
+              if (
+                [0, 1, 2].some(
+                  (channel) => Math.abs(data[index + channel] - data[padding + channel]) > 60,
+                )
+              )
+                count++
+            }
+            return count
+          }, screenshot.toString('base64'))
+          expect(visiblePixels).toBeGreaterThan(3)
           if (asset.file === 'fine-lines.svg')
             expect(
               Number(await thumbnail.locator('path').getAttribute('stroke-width')),
@@ -103,10 +145,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
         const field = page.locator('[data-background]').first()
         await expect(field).toBeVisible({timeout: 60000})
         await expect(page.locator('input[name=inline-svg]')).toBeEnabled()
-        await expect(field.locator('svg')).toHaveAttribute('viewBox', asset.box)
-        await expect(field).toHaveAttribute(
-          'data-contrast',
-          asset.file.startsWith('white') ? 'dark' : 'light',
+        const fieldBox = await checkPreview(field)
+        expect(await field.getAttribute('data-contrast')).toBe(
+          needsContrast ? (colorScheme === 'light' ? 'dark' : 'light') : null,
         )
         const samples = page.getByRole('group', {name: 'Actual sizes'})
         await Promise.all(
@@ -150,7 +191,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
           await button('Apply fix').click()
           await expect
             .poll(readDraft, {timeout: 30000})
-            .toEqual([expect.stringContaining(`viewBox="${asset.box}"`)])
+            .toEqual([expect.stringContaining(`viewBox="${fieldBox}"`)])
           await button('Restore original').click()
           await expect.poll(readDraft, {timeout: 30000}).toEqual([artwork])
         }

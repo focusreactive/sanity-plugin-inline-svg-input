@@ -2,11 +2,11 @@ import {useEffect, useMemo, useRef, useState} from 'react'
 import {set, unset, type StringInputProps} from 'sanity'
 import {styled} from 'styled-components'
 
-import {inspectSvg, readSvgFile, sanitizeSvg} from './svg'
+import {inspectSvg, readSvgFile} from './svg'
 import {optimizeSvg, withTextColor} from './svgActions'
-import {isolatedImage, previewDraft} from './svgDraft'
+import {previewDraft} from './svgDraft'
 import {SvgEditor} from './SvgEditor'
-import {backdrop, svgVisibility, zoomPaths, spaceWarning} from './svgVisibility'
+import {backdrop, useSvgVisibility} from './svgVisibility'
 
 const Container = styled.div`
   position: relative;
@@ -230,18 +230,9 @@ export const InlineSvgInput = ({
     setFix(null)
   const pending = fix && !fix.applied ? fix : null
   const displayed = pending?.markup ?? comparison?.markup ?? value
-  const preview = useMemo(() => (displayed ? sanitizeSvg(displayed) : ''), [displayed])
-  const [sampleColor, setSampleColor] = useState<string>()
-  const [zoomed, setZoomed] = useState<string>()
-  const visibility = useMemo(
-    () => (displayed ? svgVisibility(displayed, false, sampleColor) : null),
-    [displayed, sampleColor],
-  )
-  const warning = visibility?.warning ?? (zoomed === displayed ? spaceWarning : undefined)
-  const surface = {'data-background': background, 'data-contrast': visibility?.contrast}
-  const sample = visibility?.sample
-  const isolateStyles = (options.edit || options.editCode) && /<style\b/i.test(preview)
-
+  const visibility = useSvgVisibility(editing ? undefined : displayed, false, background)
+  const {warning, sample} = visibility
+  const surface = {...visibility.attributes, 'data-background': background, 'ref': visibility.host}
   useEffect(() => {
     if (focused) inputRef.current?.focus()
   }, [focused])
@@ -336,23 +327,12 @@ export const InlineSvgInput = ({
     >
       {value && (
         <>
-          {isolateStyles ? (
+          {visibility.image ? (
             <Preview {...surface}>
-              <img alt="SVG preview" src={isolatedImage(preview) ?? undefined} />
+              <img alt="SVG preview" src={visibility.image} />
             </Preview>
           ) : (
-            <Preview
-              {...surface}
-              ref={(host: HTMLDivElement | null) => {
-                if (!host) return
-                if (zoomPaths(host) && zoomed !== displayed) setZoomed(displayed)
-                if (/currentcolor/i.test(preview)) {
-                  const color = getComputedStyle(host).color
-                  if (color !== sampleColor) setSampleColor(color)
-                }
-              }}
-              dangerouslySetInnerHTML={{__html: visibility?.markup ?? preview}}
-            />
+            <Preview {...surface} dangerouslySetInnerHTML={{__html: visibility.markup}} />
           )}
           {sample && (
             <Samples

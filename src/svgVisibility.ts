@@ -1,210 +1,333 @@
 import DOMPurify from 'isomorphic-dompurify'
+import {useEffect, useMemo, useRef, useState} from 'react'
 
-import {sanitizeSvg} from './svg'
-import {isolatedImage, previewDraft} from './svgDraft'
+import {inspectSvg, sanitizeSvg} from './svg'
+import {geometryError, isolatedImage} from './svgDraft'
+
+export const backdrop = {light: '#f6f7fa', dark: '#303641', neutral: '#858585'}
+type Contrast = keyof typeof backdrop
+type Theme = {background: number[]; color: string}
 
 function pixels(value: string | null) {
   return value && /^(?:\d+(?:\.\d+)?|\.\d+)(?:px)?$/.test(value) ? Number.parseFloat(value) : NaN
 }
 
-function contrast(root: Element): keyof typeof backdrop | undefined {
-  const paintStyle = root.ownerDocument.createElement('span').style
-  let light = false
-  let dark = false
-  const coloredBase = root.querySelector('linearGradient,radialGradient,rect[fill]')
-  for (const element of root.querySelectorAll(
-    'path,circle,ellipse,rect,line,polygon,polyline,text,tspan',
-  )) {
-    for (const paint of ['fill', 'stroke']) {
-      const color =
-        element
-          .closest('[' + paint + ']')
-          ?.getAttribute(paint)
-          ?.trim()
-          .toLowerCase() ?? (paint === 'fill' ? 'black' : 'none')
-      if (color === 'none' || (paint === 'stroke' && coloredBase)) continue
-      if (color === 'white') {
-        light = true
-        continue
-      }
-      if (color === 'black') {
-        dark = true
-        continue
-      }
-      // CSSOM normalizes percentages, short hex and fully opaque alpha to rgb().
-      if (!/^(#|rgba?\()/.test(color)) continue
-      paintStyle.color = ''
-      paintStyle.color = color
-      const rgb = paintStyle.color.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/)
-      if (!rgb) continue
-      const channels = rgb.slice(1).map(Number)
-      if (Math.min(...channels) >= 215) light = true
-      if (Math.max(...channels) <= 80) dark = true
+// Keep reuse references inside an image document. Never enable use in inline markup.
+function imageSource(value: string) {
+  if (!/<use\b/i.test(value)) return sanitizeSvg(value)
+  const body = DOMPurify.sanitize(value, {
+    ADD_TAGS: ['use'],
+    RETURN_DOM: true,
+    FORBID_ATTR: ['xml:base'],
+  })
+  if (!body) return ''
+  for (const use of body.querySelectorAll('use')) {
+    for (const attribute of Array.from(use.attributes)) {
+      if (attribute.localName === 'href' && !/^#[\w.-]+$/.test(attribute.value))
+        use.removeAttributeNode(attribute)
     }
   }
-  return light && dark ? 'neutral' : light ? 'dark' : dark ? 'light' : undefined
+  return body.innerHTML
 }
 
-// Geometry we can bound without guessing at transforms, strokes, fonts or CSS.
-function trimBox(root: Element, width: number, height: number, left: number, top: number) {
-  const shapes = root.querySelectorAll(':scope > :not(title,desc)')
-  const shape = shapes.item(0)
-  if (
-    shapes.length !== 1 ||
-    !shape ||
-    shape.children.length ||
-    !['circle', 'rect'].includes(shape.localName)
-  )
-    return undefined
-  const radius = pixels(shape.getAttribute('r'))
-  const circle = shape.localName === 'circle'
-  const x = pixels(shape.getAttribute(circle ? 'cx' : 'x') ?? '0') - (circle ? radius : 0)
-  const y = pixels(shape.getAttribute(circle ? 'cy' : 'y') ?? '0') - (circle ? radius : 0)
-  const drawingWidth = circle ? 2 * radius : pixels(shape.getAttribute('width'))
-  const drawingHeight = circle ? 2 * radius : pixels(shape.getAttribute('height'))
-  if (
-    drawingWidth > 0 &&
-    drawingHeight > 0 &&
-    drawingWidth <= width / 5 &&
-    drawingHeight <= height / 5 &&
-    x >= left &&
-    y >= top &&
-    x + drawingWidth <= left + width &&
-    y + drawingHeight <= top + height
-  ) {
-    return [x, y, drawingWidth, drawingHeight].join(' ')
-  }
-  return undefined
-}
-
-function safeRepair(value: string, box: string, trim: boolean) {
-  if (typeof DOMParser === 'undefined' || !previewDraft(value)) return undefined
-  const root = new DOMParser().parseFromString(value, 'image/svg+xml').documentElement
-  for (const element of [root, ...root.querySelectorAll('*')]) {
-    if (
-      !/^(svg|title|desc|circle|rect|path|g)$/.test(element.tagName) ||
-      (element !== root && element.tagName === 'svg')
-    )
-      return undefined
-    for (const attribute of element.attributes) {
-      if (
-        !/^(xmlns|viewBox|width|height|fill|r|rx|ry|x|y|cx|cy|d|role|aria-label)$/.test(
-          attribute.name,
-        ) ||
-        /%|url\(/i.test(attribute.value)
-      )
-        return undefined
-    }
-  }
-  if (trim && (root.hasAttribute('width') || root.hasAttribute('height'))) return undefined
-  root.setAttribute('viewBox', box)
-  return new XMLSerializer().serializeToString(root)
-}
-
-export function svgVisibility(value: string, thumbnail = false, sampleColor?: string) {
-  const body = DOMPurify.sanitize(value, {RETURN_DOM: true})
-  const root = body?.querySelector('svg')
-  if (!body || !root) return {markup: sanitizeSvg(value)}
-  const viewBox = root.getAttribute('viewBox')
+function source(value: string) {
+  const isolated = /<(?:style|use)\b/i.test(value)
+  const markup = imageSource(value)
+  const documentRoot = new DOMParser().parseFromString(markup, 'image/svg+xml').documentElement
+  const viewBox = documentRoot.getAttribute('viewBox')
   const dimensions =
     viewBox === null
-      ? [0, 0, pixels(root.getAttribute('width')), pixels(root.getAttribute('height'))]
+      ? [
+          0,
+          0,
+          pixels(documentRoot.getAttribute('width')),
+          pixels(documentRoot.getAttribute('height')),
+        ]
       : viewBox
           .trim()
           .split(/[\s,]+/)
           .map(Number)
-  const [left, top, width, height] = dimensions
   const valid =
-    dimensions.length === 4 && dimensions.every(Number.isFinite) && width > 0 && height > 0
-  const trim =
-    valid &&
-    viewBox !== null &&
-    !root.querySelector('style,[transform],[stroke],[style],[filter],[mask],[clip-path]') &&
-    !root.matches('[transform],[stroke],[style],[filter],[mask],[clip-path]')
-      ? trimBox(root, width, height, left, top)
-      : undefined
-  const box = viewBox === null && valid ? dimensions.join(' ') : trim
-  // An img scales a fixed-size source even without a viewBox. Let the sample
-  // viewport supply both dimensions, as CSS would on the inline SVG.
-  let sample
-  if (!thumbnail) {
-    const original = root.cloneNode(true)
-    if (original instanceof Element) {
-      if (sampleColor && !original.hasAttribute('color'))
-        original.setAttribute('color', sampleColor)
-      original.removeAttribute('width')
-      original.removeAttribute('height')
-      sample = isolatedImage(sanitizeSvg(original.outerHTML))
+    documentRoot.tagName === 'svg' &&
+    dimensions.length === 4 &&
+    dimensions.every(Number.isFinite) &&
+    dimensions[2] > 0 &&
+    dimensions[3] > 0 &&
+    Boolean(inspectSvg(value)) &&
+    !geometryError(value)
+  const moving =
+    /<(?:animate\w*|set|discard)\b|(?:animation|transition)(?:-[a-z-]+)?\s*:|@(?:-webkit-)?keyframes/i.test(
+      value,
+    )
+  return {
+    value,
+    markup,
+    isolated,
+    documentRoot,
+    dimensions,
+    valid,
+    moving,
+    missing: viewBox === null && documentRoot.tagName === 'svg',
+  }
+}
+type Source = ReturnType<typeof source>
+
+function repair(original: string, box: string) {
+  const root = new DOMParser().parseFromString(original, 'image/svg+xml').documentElement
+  if (
+    root.tagName !== 'svg' ||
+    /<(?:script|foreignObject)\b|\son\w+\s*=|javascript:|<!DOCTYPE/i.test(original)
+  )
+    return undefined
+  root.setAttribute('viewBox', box)
+  return new XMLSerializer().serializeToString(root.ownerDocument)
+}
+
+function theme(host: HTMLElement): Theme {
+  let background = [255, 255, 255]
+  for (let parent = host.parentElement; parent; parent = parent.parentElement) {
+    const color = getComputedStyle(parent).backgroundColor
+    if (!color || color === 'transparent' || color === 'rgba(0, 0, 0, 0)') continue
+    const channels = color.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/)
+    if (channels) {
+      background = channels.slice(1).map(Number)
+      break
+    }
+    const context = document.createElement('canvas').getContext('2d')
+    if (context) {
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+      const data = context.getImageData(0, 0, 1, 1).data
+      if (data[3] === 255) {
+        background = Array.from(data.slice(0, 3))
+        break
+      }
     }
   }
+  return {background, color: getComputedStyle(host.parentElement ?? host).color}
+}
+
+function drawing(input: Source, color: string, box?: string) {
+  const root = input.documentRoot.ownerDocument.importNode(input.documentRoot, true)
+  if (color && !root.hasAttribute('color')) root.setAttribute('color', color)
   if (box) root.setAttribute('viewBox', box)
-  return {
-    markup: sanitizeSvg(body.innerHTML),
-    sample,
-    contrast: contrast(root),
-    warning:
-      viewBox === null
+  return root
+}
+
+// A new viewBox changes the meaning of cx="50%" and can move a visible
+// shape completely outside the crop. Root dimensions size the outer viewport.
+function dependsOnViewport(root: Element) {
+  const relative = /%|\d(?:[sld]?v(?:w|h|min|max|i|b))\b|@media/i
+  for (const element of [root, ...root.querySelectorAll('*')]) {
+    if (element.localName === 'style' && relative.test(element.textContent ?? '')) return true
+    for (const attribute of element.attributes) {
+      if (element === root && /^(width|height)$/.test(attribute.name)) continue
+      if (
+        /^(offset|fill|stroke|opacity|fill-opacity|stroke-opacity|stop-color|stop-opacity)$/.test(
+          attribute.name,
+        )
+      )
+        continue
+      if (relative.test(attribute.value)) return true
+    }
+  }
+  return false
+}
+
+async function measure(input: Source, appearance: Theme, thumbnail: boolean) {
+  const [left, top, width, height] = input.dimensions
+  const scale = (thumbnail ? 150 : 500) / Math.max(width, height)
+  const columns = Math.max(1, Math.round(width * scale))
+  const rows = Math.max(1, Math.round(height * scale))
+  const root = drawing(input, appearance.color)
+  // A standalone image without a viewBox would otherwise be clipped at its intrinsic size.
+  root.setAttribute('viewBox', input.dimensions.join(' '))
+  root.setAttribute('width', String(columns))
+  root.setAttribute('height', String(rows))
+  const url = isolatedImage(root.outerHTML)
+  if (!url) return null
+  const image = new Image()
+  image.src = url
+  await image.decode()
+  const canvas = document.createElement('canvas')
+  canvas.width = columns
+  canvas.height = rows
+  const context = canvas.getContext('2d', {willReadFrequently: true})
+  if (!context) return null
+  context.drawImage(image, 0, 0)
+  const data = context.getImageData(0, 0, columns, rows).data
+  let minimumX = columns,
+    minimumY = rows,
+    maximumX = -1,
+    maximumY = -1
+  let total = 0,
+    exposed = 0,
+    hidden = 0,
+    light = 0,
+    dark = 0
+  const [red, green, blue] = appearance.background
+  for (let index = 0; index < data.length; index += 4) {
+    const alpha = data[index + 3] / 255
+    if (!alpha) continue
+    const x = (index / 4) % columns,
+      y = Math.floor(index / 4 / columns)
+    minimumX = Math.min(minimumX, x)
+    minimumY = Math.min(minimumY, y)
+    maximumX = Math.max(maximumX, x)
+    maximumY = Math.max(maximumY, y)
+    const redPixel = data[index]
+    const greenPixel = data[index + 1]
+    const bluePixel = data[index + 2]
+    total += alpha
+    if (Math.min(redPixel, greenPixel, bluePixel) > 195) light += alpha
+    if (Math.max(redPixel, greenPixel, bluePixel) < 105) dark += alpha
+
+    // A white tick inside a solid badge already has its own background.
+    // Check the silhouette, looking past one antialiased pixel on each side.
+    if (
+      x >= 2 &&
+      y >= 2 &&
+      x < columns - 2 &&
+      y < rows - 2 &&
+      data[index - 8 + 3] &&
+      data[index + 8 + 3] &&
+      data[index - columns * 8 + 3] &&
+      data[index + columns * 8 + 3]
+    )
+      continue
+    exposed += alpha
+    const difference = Math.max(
+      Math.abs(redPixel - red),
+      Math.abs(greenPixel - green),
+      Math.abs(bluePixel - blue),
+    )
+    if (difference < 60) hidden += alpha
+  }
+  if (!total) return null
+  let contrast: Contrast | undefined
+  if (hidden > exposed * 0.08) {
+    if (light > total * 0.05 && dark > total * 0.05) contrast = 'neutral'
+    else contrast = red + green + blue > 3 * 128 ? 'dark' : 'light'
+  }
+  const paintedWidth = ((maximumX + 1 - minimumX) * width) / columns
+  const paintedHeight = ((maximumY + 1 - minimumY) * height) / rows
+  const margin = Math.max(paintedWidth, paintedHeight) / 10
+  const tiny = paintedWidth <= width / 5 && paintedHeight <= height / 5
+  const trim = tiny && !dependsOnViewport(input.documentRoot)
+  const box = input.missing
+    ? input.dimensions.join(' ')
+    : trim
+      ? [
+          left + (minimumX * width) / columns - margin,
+          top + (minimumY * height) / rows - margin,
+          paintedWidth + 2 * margin,
+          paintedHeight + 2 * margin,
+        ].join(' ')
+      : undefined
+  return {contrast, tiny, box, repair: box && !thumbnail ? repair(input.value, box) : undefined}
+}
+
+export function useSvgVisibility(
+  value: string | undefined,
+  thumbnail = false,
+  background = 'Studio',
+) {
+  const host = useRef<HTMLDivElement>(null)
+  const input = useMemo(
+    () => (value && typeof DOMParser !== 'undefined' ? source(value) : null),
+    [value],
+  )
+  const [result, setResult] = useState<{
+    input: Source
+    appearance: Theme
+    measurement: Awaited<ReturnType<typeof measure>>
+  }>()
+  useEffect(() => {
+    const element = host.current
+    if (!element || !input) return undefined
+    let revision = 0
+    let previous = ''
+    function update() {
+      if (!element || !input) return
+      const appearance = theme(element)
+      const key = JSON.stringify(appearance)
+      if (key === previous) return
+      previous = key
+      const request = ++revision
+      const pending =
+        input.valid && !input.moving ? measure(input, appearance, thumbnail) : Promise.resolve(null)
+      void pending
+        .catch(() => null)
+        .then((measurement) => {
+          if (request === revision && host.current === element)
+            setResult({input, appearance, measurement})
+          return undefined
+        })
+    }
+    // StrictMode immediately cleans up the first effect. Skip its image decode.
+    queueMicrotask(() => {
+      if (!revision) update()
+    })
+    const observer = new MutationObserver(update)
+    for (let parent = element.parentElement; parent; parent = parent.parentElement)
+      observer.observe(parent, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-scheme', 'data-theme'],
+      })
+    const scheme = window.matchMedia?.('(prefers-color-scheme: dark)')
+    scheme?.addEventListener('change', update)
+    return () => {
+      revision++
+      observer.disconnect()
+      scheme?.removeEventListener('change', update)
+    }
+  }, [input, thumbnail])
+  const current = result?.input === input ? result : undefined
+  const measurement = current?.measurement
+  const contrast = measurement?.contrast
+  const color =
+    background === 'Dark'
+      ? 'rgb(255, 255, 255)'
+      : background === 'Light'
+        ? 'rgb(23, 23, 23)'
+        : (current?.appearance.color ?? '')
+  return useMemo(() => {
+    const attributes = {
+      'data-svg-measured': current ? 'true' : undefined,
+      'data-contrast': contrast,
+    }
+    if (!input) return {host, attributes, markup: value ? sanitizeSvg(value) : ''}
+    const box = measurement?.box
+    let markup = input.isolated ? '' : input.markup
+    if (box && !input.isolated) markup = sanitizeSvg(drawing(input, '', box).outerHTML)
+    const image = input.isolated ? isolatedImage(drawing(input, color, box).outerHTML) : null
+    let sample
+    if (!thumbnail) {
+      const original = drawing(input, color)
+      original.removeAttribute('width')
+      original.removeAttribute('height')
+      sample = isolatedImage(original.outerHTML)
+    }
+    return {
+      host,
+      attributes,
+      markup,
+      image,
+      sample,
+      contrast,
+      repair: measurement?.repair,
+      action: input.missing ? 'Add viewBox' : 'Trim empty space',
+      warning: input.missing
         ? 'Without a viewBox, this SVG may not scale on your site.'
-        : trim
-          ? spaceWarning
+        : measurement?.tiny
+          ? 'Most of this SVG is empty space, so the drawing may look tiny on your site.'
           : undefined,
-    repair: box && !thumbnail ? safeRepair(value, box, Boolean(trim)) : undefined,
-    action: trim ? 'Trim empty space' : 'Add viewBox',
-  }
+    }
+  }, [value, input, current, measurement, contrast, color, thumbnail])
 }
-
-export const backdrop = {light: '#f6f7fa', dark: '#303641', neutral: '#858585'}
-
-export const spaceWarning =
-  'Most of this SVG is empty space, so the drawing may look tiny on your site.'
-
-// getBBox needs a mounted SVG. Its bounds omit stroke and effects, so this
-// zoom is only a viewing aid and never a proposed change to the file.
-export function zoomPaths(host: ParentNode | null) {
-  const root = host?.querySelector('svg')
-  if (
-    !root?.getBBox ||
-    !root.querySelector('path') ||
-    root.querySelector('style,filter,mask,clipPath,marker,svg')
-  )
-    return false
-  const box = root
-    .getAttribute('viewBox')
-    ?.trim()
-    .split(/[\s,]+/)
-    .map(Number)
-  if (!box || box.length !== 4) return false
-  const [left, top, width, height] = box
-  let bounds
-  try {
-    bounds = root.getBBox()
-  } catch {
-    return false
-  }
-  const {x, y, width: drawingWidth, height: drawingHeight} = bounds
-  if (!(
-    drawingWidth > 0 &&
-    drawingHeight > 0 &&
-    drawingWidth <= width / 5 &&
-    drawingHeight <= height / 5 &&
-    x >= left &&
-    y >= top &&
-    x + drawingWidth <= left + width &&
-    y + drawingHeight <= top + height
-  ))
-    return false
-  const padding = Math.max(drawingWidth, drawingHeight) / 10
-  root.setAttribute(
-    'viewBox',
-    [x - padding, y - padding, drawingWidth + 2 * padding, drawingHeight + 2 * padding].join(' '),
-  )
-  return true
-}
-
 // Measure the minimum stroke against the zoomed canvas. Using the full
 // canvas first would turn a tiny outlined icon into a solid shape.
 export function prepareThumbnail(host: ParentNode | null) {
-  zoomPaths(host)
   const root = host?.querySelector('svg')
   const box = root
     ?.getAttribute('viewBox')
