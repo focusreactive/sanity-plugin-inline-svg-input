@@ -97,6 +97,14 @@ Studio offers a smaller copy only if the browser can compare both drawings and t
 
 **Use text color** replaces a simple icon's single solid paint with `currentColor`. The icon then inherits the page's text color. The action skips multicolor artwork, gradients and CSS-driven drawings. Both actions are off by default and save plain SVG strings.
 
+### Edit an existing SVG
+
+Set `options: {edit: true}` on an `inlineSvg` field for **Edit SVG**. Editors can change the accessible title and replace a color wherever it appears in a fill, stroke or gradient stop. The picker recognizes three or six digit hex colors and black, white, red, green and blue. Applying a visual edit can normalize XML formatting.
+
+Enable `editCode: true` separately in the same options for **Edit code**. The preview updates as you type. **Apply** saves the source string and **Cancel** discards the draft.
+
+Both editors require well-formed static SVG and block scripts, styles, animation and links. They check path commands, radii and viewBox dimensions. Check the preview before applying because these checks don't cover every SVG attribute. Replace unsupported files using the normal upload control.
+
 ### Share an SVG across documents
 
 Replace `inlineSvgInput()` with `inlineSvgInput({sharedSvg: true})` in your Studio plugins. Add a new field such as `{name: 'logo', type: 'svgReference'}` to your page schema. Existing `inlineSvg` fields still store strings.
