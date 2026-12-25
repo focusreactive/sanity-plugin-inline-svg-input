@@ -1,4 +1,4 @@
-# Sanity Plugin Inline SVG Input [![npm version](https://badge.fury.io/js/@focus-reactive%2Fsanity-plugin-inline-svg-input.svg)](https://badge.fury.io/js/@focus-reactive%2Fsanity-plugin-inline-svg-input) [![Sanity Exchange](https://img.shields.io/badge/sanity-exchange-green)](https://www.sanity.io/plugins/sanity-plugin-inline-svg-input)
+# Sanity Plugin Inline SVG Input [![npm version](https://badge.fury.io/js/@focus-reactive%2Fsanity-plugin-inline-svg-input.svg)](https://badge.fury.io/js/@focus-reactive%2Fsanity-plugin-inline-svg-input) [![Sanity Exchange](https://img.shields.io/badge/sanity-exchange-green)](https://www.sanity.io/exchange/inline-svg-input)
 
 **Sanity Studio v6 and v7** plugin to upload and preview inline SVGs.
 
@@ -31,7 +31,7 @@ Stored values and the public API are the same, so there is no content migration 
 
 Studio v7 itself asks for more: React 19.3.1, `styled-components` 6.7 and Node.js 22.21 or newer.
 
-A website that imports `InlineSvgPreviewComponent` without a Studio of its own still gets `sanity` installed as a peer dependency. npm picks v7, so on React 19.2 add `sanity@6` to that project, otherwise the install stops with an `ERESOLVE` error.
+For a Next.js Server Component on Node.js, import the component from `@focus-reactive/sanity-plugin-inline-svg-input/preview`. This entry works without Sanity or styled-components installed. The original package entry still works in Studio.
 
 ## Installation
 
@@ -77,7 +77,29 @@ export default defineConfig({
 }
 ```
 
-That's it! Now you can use this field to upload SVG images and see the preview in your Sanity Studio.
+Choose a file, drop it on the field or focus the field and paste SVG markup. Invalid replacements leave the previous value intact. The preview shows the UTF-8 size and dimensions when available (falling back to the viewBox). Above 100 KiB the field suggests optimization because every query that selects the field carries the full text. Existing strings need no migration.
+
+### Share an SVG across documents
+
+Replace `inlineSvgInput()` with `inlineSvgInput({sharedSvg: true})` in your Studio plugins. Add a new field such as `{name: 'logo', type: 'svgReference'}` to your page schema. Existing `inlineSvg` fields still store strings.
+
+In Studio, create an **SVG asset** (`svgAsset`), give it a title, upload the artwork and publish it. Select it in the logo field. The reference is strong, so Sanity prevents deletion while the asset is in use. Publish new artwork once and every page gets it on the next fresh query.
+
+```groq
+*[_type == "page"]{title, "logo": logo->artwork}
+```
+
+The query returns the original SVG text. On a Node.js server, pass it through the preview component to sanitize it before rendering.
+
+```tsx
+import {InlineSvgPreviewComponent} from '@focus-reactive/sanity-plugin-inline-svg-input/preview'
+
+export function PageLogo({logo}: {logo: string | null}) {
+  return logo ? <InlineSvgPreviewComponent value={logo} /> : null
+}
+```
+
+Studio isolates each shared thumbnail. The inline preview component, including on the server, preserves SVG IDs. If two logos use the same ID, they can share the wrong gradient or accessible label. Give each rendered copy unique IDs and update matching references such as `url(#logo-gradient)` and `aria-labelledby="logo-title"`.
 
 ## Preview
 
@@ -154,7 +176,7 @@ It accepts the following props:
 - `value` [string] - inline SVG
 
 ```tsx
-import {InlineSvgPreviewComponent} from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {InlineSvgPreviewComponent} from '@focus-reactive/sanity-plugin-inline-svg-input/preview'
 
 export const PreviewComponent = ({value}) => {
   return (
@@ -171,7 +193,7 @@ To customize the preview component, you can either:
 - Extend default styles with `styled-components`
 
 ```tsx
-import {InlineSvgPreviewComponent} from '@focus-reactive/sanity-plugin-inline-svg-input'
+import {InlineSvgPreviewComponent} from '@focus-reactive/sanity-plugin-inline-svg-input/preview'
 import styled from 'styled-components'
 
 const StyledInlineSvg = styled(InlineSvgPreviewComponent)`

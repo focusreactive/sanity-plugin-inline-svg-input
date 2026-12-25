@@ -1,10 +1,29 @@
-import {useEffect, useRef, type ChangeEvent} from 'react'
+import {useEffect, useMemo, useRef, useState} from 'react'
 import {set, unset, type StringInputProps} from 'sanity'
-import {css, styled} from 'styled-components'
+import {styled} from 'styled-components'
 
-import {readSvgFile, sanitizeSvg} from './svg'
+import {inspectSvg, readSvgFile, sanitizeSvg} from './svg'
 
 const Container = styled.div`
+  position: relative;
+  border: 1px solid var(--card-border-color, currentColor);
+  border-radius: 4px;
+  color: var(--card-fg-color, inherit);
+  background: var(--card-bg-color, transparent);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+
+  &:focus-within {
+    border-color: var(--card-focus-ring-color, currentColor);
+  }
+
+  p {
+    margin: 0;
+    padding: 0 12px 12px;
+  }
+`
+
+const Preview = styled.div`
   /* Derived from the surrounding Studio card, so the checkerboard follows light and dark mode
      without reading the theme in JavaScript. */
   --svg-bg-color: color-mix(in srgb, var(--card-fg-color, #171717) 7%, transparent);
@@ -23,143 +42,171 @@ const Container = styled.div`
   display: flex;
   justify-content: center;
   align-items: center;
-  min-height: 250px;
-  border: 1px solid var(--card-border-color);
-  border-radius: 3px;
-  position: relative;
-  container-type: inline-size;
 
-  &:focus-within {
-    border-color: var(--card-focus-ring-color);
+  height: 240px;
+  overflow: hidden;
+  contain: paint;
+
+  > svg {
+    width: 90%;
+    height: 85%;
   }
+`
 
-  input[type='file'] {
-    opacity: 0;
-    z-index: -1;
+const Controls = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+
+  input {
     position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
 
-  input[type='file']:focus + label {
-    outline: 2px solid;
+  label,
+  button {
+    background: transparent;
+    border: 1px solid var(--card-border-color, currentColor);
+    border-radius: 4px;
+    font: inherit;
+    font-weight: 500;
+    color: inherit;
+    padding: 8px 12px;
+    cursor: pointer;
   }
 
-  input[type='file']:disabled + label,
+  label:hover,
+  button:hover {
+    background: color-mix(in srgb, currentColor 7%, transparent);
+  }
+
+  input:focus-visible + label,
+  button:focus-visible {
+    outline: 2px solid var(--card-focus-ring-color, currentColor);
+    outline-offset: 2px;
+  }
+
+  input:disabled + label,
   button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }
 
-  * {
-    box-sizing: border-box;
-  }
-`
-
-const SvgWrapper = styled.div`
-  display: flex;
-  max-height: 320px;
-
-  /* In a narrow pane the centred image reaches under the remove button, so keep a strip free for
-     it. The width is the field's, not the window's: a Studio pane can be narrow on a wide screen. */
-  @container (max-width: 600px) {
-    padding-top: 66px;
-  }
-
-  > div {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  svg {
-    max-height: 80%;
-    max-width: 80%;
-    display: flex;
-    margin: auto;
-    width: 100%;
-    height: 100%;
-  }
-`
-
-const ButtonStyle = css`
-  border-radius: 0.1875rem;
-  font: inherit;
-  outline: none;
-  border: 0;
-  padding: 0.85rem 1.75rem;
-  margin: 0;
-  color: #fff;
-  cursor: pointer;
-  font-size: 1rem;
-  font-weight: 500;
-`
-
-const AddButton = styled.label`
-  ${ButtonStyle};
-  color: #fff;
-  background-color: #4285f4;
-
-  &:hover {
-    background-color: #3a6fc8;
-  }
-`
-
-const RemoveButton = styled.button`
-  ${ButtonStyle};
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  color: #fff;
-  background-color: #db4437;
-
-  &:hover {
-    background-color: #b43b31;
+  span {
+    margin-right: auto;
   }
 `
 
 export const InlineSvgInput = ({id, value, onChange, focused, readOnly}: StringInputProps) => {
   const inputRef = useRef<HTMLInputElement>(null)
-
-  const handleChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    onChange(set(await readSvgFile(file)))
-  }
+  const revision = useRef(0)
+  const [error, setError] = useState<{id: string; value?: string; message: string} | null>(null)
+  if (error && (error.id !== id || error.value !== value || readOnly)) setError(null)
+  const metadata = useMemo(() => (value ? inspectSvg(value) : null), [value])
+  const preview = useMemo(() => (value ? sanitizeSvg(value) : ''), [value])
 
   useEffect(() => {
     if (focused) inputRef.current?.focus()
   }, [focused])
 
-  const clickedRemoveSvg = () => {
-    if (confirm('Are you sure you want to remove the SVG?')) {
-      onChange(unset())
-      if (inputRef.current) inputRef.current.value = ''
+  useEffect(() => {
+    revision.current++
+  }, [id, value, readOnly])
+
+  const applyMarkup = (markup: string) => {
+    if (!inspectSvg(markup)) {
+      setError({
+        id,
+        value,
+        message: 'Choose a valid SVG file or paste complete SVG markup starting with <svg>.',
+      })
+      return
+    }
+    setError(null)
+    onChange(set(markup))
+  }
+
+  const upload = async (file?: File) => {
+    if (!file || readOnly) return
+    // A later paste, removal or change of document supersedes an unfinished read.
+    const request = ++revision.current
+    let markup
+    try {
+      markup = await readSvgFile(file)
+    } catch {
+      if (request === revision.current && inputRef.current)
+        setError({id, value, message: 'Could not read the file. Try another SVG.'})
+      return
+    }
+    if (request === revision.current && inputRef.current && !inputRef.current.disabled) {
+      applyMarkup(markup)
     }
   }
 
   return (
-    <Container>
-      {/* The Studio also marks the form read-only while it opens a document, and throws away an
-          upload that arrives then. A field with readOnly set would still take it. */}
-      <input
-        accept=".svg"
-        disabled={readOnly}
-        id={id}
-        ref={inputRef}
-        type="file"
-        onChange={handleChange}
-        name="inline-svg"
-      />
-
-      {!value && <AddButton htmlFor={id}>Upload SVG</AddButton>}
-
-      {value && (
-        <SvgWrapper>
-          <div dangerouslySetInnerHTML={{__html: sanitizeSvg(value)}} />
-
-          <RemoveButton type="button" disabled={readOnly} onClick={clickedRemoveSvg}>
+    <Container
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        void upload(event.dataTransfer.files[0])
+      }}
+      onPaste={(event) => {
+        if (readOnly) return
+        event.preventDefault()
+        event.stopPropagation()
+        revision.current++
+        applyMarkup(event.clipboardData.getData('text/plain'))
+      }}
+    >
+      {value && <Preview dangerouslySetInnerHTML={{__html: preview}} />}
+      <Controls>
+        <input
+          accept=".svg"
+          disabled={readOnly}
+          id={id}
+          ref={inputRef}
+          type="file"
+          aria-describedby={readOnly ? undefined : id + '-hint'}
+          onChange={(event) => {
+            void upload(event.currentTarget.files?.[0])
+            event.currentTarget.value = ''
+          }}
+          name="inline-svg"
+        />
+        <label htmlFor={id}>{value ? 'Replace SVG' : 'Upload SVG'}</label>
+        {metadata && (
+          <span>
+            {metadata.bytes} bytes{metadata.dimensions && ', ' + metadata.dimensions}
+          </span>
+        )}
+        {value && (
+          <button
+            type="button"
+            disabled={readOnly}
+            onClick={() => {
+              if (!readOnly && confirm('Are you sure you want to remove the SVG?')) {
+                revision.current++
+                setError(null)
+                onChange(unset())
+              }
+            }}
+          >
             Remove SVG
-          </RemoveButton>
-        </SvgWrapper>
+          </button>
+        )}
+      </Controls>
+      {!readOnly && <p id={id + '-hint'}>Drop an SVG file here or paste SVG markup.</p>}
+      {error && <p role="alert">{error.message}</p>}
+      {metadata && metadata.bytes > 100 * 1024 && (
+        <p>
+          Over 100 KiB. Consider optimizing this SVG because each query that includes this field
+          returns the full markup.
+        </p>
       )}
     </Container>
   )

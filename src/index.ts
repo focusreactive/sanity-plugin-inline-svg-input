@@ -3,8 +3,11 @@ import {definePlugin} from 'sanity'
 import {InlineSvgPreviewComponent} from './InlineSvgPreviewComponent'
 import {InlineSvgPreviewItem} from './InlineSvgPreviewItem'
 import {inlineSvgType} from './inlineSvgType'
+import {svgAsset, svgReference} from './sharedSvgTypes'
 
-export interface InlineSvgInputConfig {}
+export interface InlineSvgInputConfig {
+  sharedSvg?: boolean
+}
 
 /**
  * Usage in `sanity.config.ts` (or .js)
@@ -19,11 +22,11 @@ export interface InlineSvgInputConfig {}
  * })
  * ```
  */
-export const inlineSvgInput = definePlugin<InlineSvgInputConfig | void>((_config = {}) => {
+export const inlineSvgInput = definePlugin<InlineSvgInputConfig | void>((config) => {
   return {
     name: 'sanity-plugin-inline-svg-input',
     schema: {
-      types: [inlineSvgType],
+      types: config?.sharedSvg ? [inlineSvgType, svgAsset, svgReference] : [inlineSvgType],
     },
   }
 })

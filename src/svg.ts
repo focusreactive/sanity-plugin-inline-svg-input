@@ -1,9 +1,39 @@
-import DOMPurify from 'dompurify'
+import DOMPurify from 'isomorphic-dompurify'
+
+export function inspectSvg(markup: string) {
+  const root = new DOMParser().parseFromString(markup, 'image/svg+xml').documentElement
+  if (
+    root.tagName !== 'svg' ||
+    (root.namespaceURI && root.namespaceURI !== 'http://www.w3.org/2000/svg') ||
+    root.querySelector('parsererror')
+  ) {
+    return null
+  }
+
+  const width = root.getAttribute('width')?.trim()
+  const height = root.getAttribute('height')?.trim()
+  const viewBox = root
+    .getAttribute('viewBox')
+    ?.trim()
+    .split(/[\s,]+/)
+    .map(Number)
+  let dimensions
+  if (width && height && !width.endsWith('%') && !height.endsWith('%')) {
+    dimensions = `${width} × ${height}`
+  } else if (
+    viewBox?.length === 4 &&
+    viewBox.every(Number.isFinite) &&
+    viewBox[2] > 0 &&
+    viewBox[3] > 0
+  ) {
+    dimensions = `${viewBox[2]} × ${viewBox[3]}`
+  }
+  return {bytes: new Blob([markup]).size, dimensions}
+}
 
 /**
  * Returns markup that is safe to set as innerHTML: DOMPurify drops scripts, event handler
- * attributes and `javascript:` links. Needs a DOM, so it throws when called on a server
- * without one.
+ * attributes and `javascript:` links. The server uses jsdom and browsers use their own DOM.
  */
 export function sanitizeSvg(markup: string): string {
   return DOMPurify.sanitize(markup)

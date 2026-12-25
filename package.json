@@ -1,6 +1,6 @@
 {
   "name": "@focus-reactive/sanity-plugin-inline-svg-input",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Sanity plugin to upload and preview inline SVGs",
   "keywords": [
     "custom",
@@ -14,7 +14,7 @@
     "svg-input",
     "upload"
   ],
-  "homepage": "https://www.sanity.io/plugins/sanity-plugin-inline-svg-input",
+  "homepage": "https://www.sanity.io/exchange/inline-svg-input",
   "bugs": {
     "url": "https://github.com/focusreactive/sanity-plugin-inline-svg-input/issues"
   },
@@ -35,11 +35,16 @@
       "source": "./src/index.ts",
       "default": "./dist/index.js"
     },
+    "./preview": {
+      "source": "./src/preview.ts",
+      "default": "./dist/preview.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
     "exports": {
       ".": "./dist/index.js",
+      "./preview": "./dist/preview.js",
       "./package.json": "./package.json"
     }
   },
@@ -59,7 +64,8 @@
     "watch": "pkg-utils watch --strict"
   },
   "dependencies": {
-    "dompurify": "^3.5.2"
+    "dompurify": "^3.5.2",
+    "isomorphic-dompurify": "2.26.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
@@ -89,6 +95,14 @@
     "react": "^19.2.2",
     "sanity": "^6.27.0 || ^7.0.0",
     "styled-components": "^6.1.15"
+  },
+  "peerDependenciesMeta": {
+    "sanity": {
+      "optional": true
+    },
+    "styled-components": {
+      "optional": true
+    }
   },
   "browserslist": "extends @sanity/browserslist-config",
   "engines": {
