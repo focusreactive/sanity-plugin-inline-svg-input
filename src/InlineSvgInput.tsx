@@ -4,6 +4,8 @@ import {styled} from 'styled-components'
 
 import {inspectSvg, readSvgFile, sanitizeSvg} from './svg'
 import {optimizeSvg, withTextColor} from './svgActions'
+import {isolatedImage, previewDraft} from './svgDraft'
+import {SvgEditor} from './SvgEditor'
 
 const Container = styled.div`
   position: relative;
@@ -57,6 +59,7 @@ const Preview = styled.div`
     color: white;
   }
 
+  > img,
   > svg {
     width: 90%;
     height: 85%;
@@ -126,11 +129,18 @@ export const InlineSvgInput = ({
 }: StringInputProps) => {
   const fieldOptions = schemaType.options
   const options = {
+    edit: fieldOptions && 'edit' in fieldOptions && fieldOptions.edit === true,
+    editCode: fieldOptions && 'editCode' in fieldOptions && fieldOptions.editCode === true,
     optimize: fieldOptions && 'optimize' in fieldOptions && fieldOptions.optimize === true,
     currentColor:
       fieldOptions && 'currentColor' in fieldOptions && fieldOptions.currentColor === true,
   }
   const [background, setBackground] = useState('Studio')
+  const [editing, setEditing] = useState<{
+    mode: 'edit' | 'editCode'
+    id: string
+    original: string
+  } | null>(null)
   const [comparison, setComparison] = useState<{
     id: string
     original: string
@@ -146,23 +156,41 @@ export const InlineSvgInput = ({
   )
     setComparison(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const visualButton = useRef<HTMLButtonElement>(null)
+  const codeButton = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef<'edit' | 'editCode' | null>(null)
+  const canEditVisually = useMemo(
+    () => options.edit && !readOnly && value && Boolean(previewDraft(value)),
+    [options.edit, readOnly, value],
+  )
   const revision = useRef(0)
   const [error, setError] = useState<{id: string; value?: string; message: string} | null>(null)
   if (error && (error.id !== id || error.value !== value || readOnly)) setError(null)
   const metadata = useMemo(() => (value ? inspectSvg(value) : null), [value])
   const textColor = useMemo(
     () =>
-      value && metadata && !readOnly && options?.currentColor === true
-        ? withTextColor(value)
-        : null,
-    [value, metadata, readOnly, options?.currentColor],
+      value && metadata && !readOnly && options.currentColor === true ? withTextColor(value) : null,
+    [value, metadata, readOnly, options.currentColor],
   )
   const displayed = comparison?.markup ?? value
   const preview = useMemo(() => (displayed ? sanitizeSvg(displayed) : ''), [displayed])
+  const isolateStyles = (options.edit || options.editCode) && /<style\b/i.test(preview)
 
   useEffect(() => {
     if (focused) inputRef.current?.focus()
   }, [focused])
+
+  useEffect(() => {
+    if (editing || !returnFocus.current) return
+    const button = returnFocus.current === 'edit' ? visualButton : codeButton
+    returnFocus.current = null
+    button.current?.focus()
+  }, [editing])
+
+  function closeEditor() {
+    returnFocus.current = editing?.mode ?? null
+    setEditing(null)
+  }
 
   useEffect(() => {
     revision.current++
@@ -199,6 +227,30 @@ export const InlineSvgInput = ({
     }
   }
 
+  if (editing) {
+    if (readOnly || editing.id !== id || editing.original !== value || !options[editing.mode])
+      setEditing(null)
+    else
+      return (
+        <SvgEditor
+          mode={editing.mode}
+          original={value}
+          cancel={closeEditor}
+          apply={(markup) => {
+            closeEditor()
+            applyMarkup(markup)
+          }}
+        />
+      )
+  }
+
+  function startEditing(mode: 'edit' | 'editCode') {
+    if (!value || readOnly) return
+    revision.current++
+    setError(null)
+    setEditing({mode, id, original: value})
+  }
+
   return (
     <Container
       onDragOver={(event) => event.preventDefault()}
@@ -217,7 +269,13 @@ export const InlineSvgInput = ({
     >
       {value && (
         <>
-          <Preview data-background={background} dangerouslySetInnerHTML={{__html: preview}} />
+          {isolateStyles ? (
+            <Preview data-background={background}>
+              <img alt="SVG preview" src={isolatedImage(preview) ?? undefined} />
+            </Preview>
+          ) : (
+            <Preview data-background={background} dangerouslySetInnerHTML={{__html: preview}} />
+          )}
           <Controls
             as="fieldset"
             style={{border: 0, margin: 0, minWidth: 0}}
@@ -234,77 +292,106 @@ export const InlineSvgInput = ({
               </button>
             ))}
           </Controls>
-          {metadata && !readOnly && (options?.optimize === true || textColor) && (
-            <Controls>
-              {comparison ? (
-                <>
-                  <output>
-                    {comparison.bytes < metadata.bytes
-                      ? `Original ${metadata.bytes} bytes, optimized ${comparison.bytes} bytes`
-                      : 'No smaller version available.'}
-                  </output>
-                  {comparison.bytes < metadata.bytes && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        revision.current++
-                        applyMarkup(comparison.markup)
-                      }}
-                    >
-                      Use smaller version
+          {metadata &&
+            !readOnly &&
+            (options?.optimize === true || textColor || options.edit || options.editCode) && (
+              <Controls>
+                {comparison ? (
+                  <>
+                    <output>
+                      {comparison.bytes < metadata.bytes
+                        ? `Original ${metadata.bytes} bytes, optimized ${comparison.bytes} bytes`
+                        : 'No smaller version available.'}
+                    </output>
+                    {comparison.bytes < metadata.bytes && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          revision.current++
+                          applyMarkup(comparison.markup)
+                        }}
+                      >
+                        Use smaller version
+                      </button>
+                    )}
+                    <button type="button" onClick={() => setComparison(null)}>
+                      Keep original
                     </button>
-                  )}
-                  <button type="button" onClick={() => setComparison(null)}>
-                    Keep original
-                  </button>
-                </>
-              ) : (
-                <>
-                  {options?.optimize === true && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const request = ++revision.current
-                        setError(null)
-                        const original = {id, original: value, markup: value, bytes: metadata.bytes}
-                        try {
-                          const markup = await optimizeSvg(value)
-                          if (request !== revision.current) return
-                          const result = inspectSvg(markup)
-                          if (inputRef.current)
-                            setComparison(
-                              result && result.bytes < metadata.bytes
-                                ? {...original, markup, bytes: result.bytes}
-                                : original,
-                            )
-                        } catch {
-                          if (request === revision.current && inputRef.current)
-                            setError({
-                              id,
-                              value,
-                              message: 'Could not optimize this SVG. Try again.',
-                            })
-                        }
-                      }}
-                    >
-                      Optimize SVG
-                    </button>
-                  )}
-                  {textColor && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        revision.current++
-                        applyMarkup(textColor)
-                      }}
-                    >
-                      Use text color
-                    </button>
-                  )}
-                </>
-              )}
-            </Controls>
-          )}
+                  </>
+                ) : (
+                  <>
+                    {options.edit && !canEditVisually && (
+                      <span>
+                        Visual editing requires a valid static SVG without styles or links.{' '}
+                        {options.editCode
+                          ? 'Replace the file or choose Edit code.'
+                          : 'Replace the file to edit it.'}
+                      </span>
+                    )}
+                    {canEditVisually && (
+                      <button ref={visualButton} type="button" onClick={() => startEditing('edit')}>
+                        Edit SVG
+                      </button>
+                    )}
+                    {options.editCode && (
+                      <button
+                        ref={codeButton}
+                        type="button"
+                        onClick={() => startEditing('editCode')}
+                      >
+                        Edit code
+                      </button>
+                    )}
+                    {options?.optimize === true && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const request = ++revision.current
+                          setError(null)
+                          const original = {
+                            id,
+                            original: value,
+                            markup: value,
+                            bytes: metadata.bytes,
+                          }
+                          try {
+                            const markup = await optimizeSvg(value)
+                            if (request !== revision.current) return
+                            const result = inspectSvg(markup)
+                            if (inputRef.current)
+                              setComparison(
+                                result && result.bytes < metadata.bytes
+                                  ? {...original, markup, bytes: result.bytes}
+                                  : original,
+                              )
+                          } catch {
+                            if (request === revision.current && inputRef.current)
+                              setError({
+                                id,
+                                value,
+                                message: 'Could not optimize this SVG. Try again.',
+                              })
+                          }
+                        }}
+                      >
+                        Optimize SVG
+                      </button>
+                    )}
+                    {textColor && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          revision.current++
+                          applyMarkup(textColor)
+                        }}
+                      >
+                        Use text color
+                      </button>
+                    )}
+                  </>
+                )}
+              </Controls>
+            )}
         </>
       )}
       <Controls>
