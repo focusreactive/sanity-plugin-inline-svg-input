@@ -3,6 +3,17 @@ import {structureTool} from 'sanity/structure'
 
 import {inlineSvgInput} from '../../src'
 
+const libraryPage = defineType({
+  name: 'libraryPage',
+  title: 'Page',
+  type: 'document',
+  fields: [
+    defineField({name: 'title', type: 'string'}),
+    defineField({name: 'header', title: 'Header logo', type: 'svgReference'}),
+    defineField({name: 'footer', title: 'Footer logo', type: 'svgReference'}),
+  ],
+})
+
 const inlineSvgTest = defineType({
   name: 'inlineSvgTest',
   title: 'Inline SVG test',
@@ -26,6 +37,6 @@ export default defineConfig({
   // SANITY_E2E_* ones onto these when it starts this Studio.
   projectId: process.env.SANITY_STUDIO_PROJECT_ID ?? 'e2e-unset',
   dataset: process.env.SANITY_STUDIO_DATASET ?? 'e2e',
-  plugins: [structureTool(), inlineSvgInput()],
-  schema: {types: [inlineSvgTest]},
+  plugins: [structureTool(), inlineSvgInput({sharedSvg: true})],
+  schema: {types: [inlineSvgTest, libraryPage]},
 })
