@@ -39,7 +39,17 @@ function pixels(image: HTMLImageElement) {
   canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Canvas unavailable')
-  context.drawImage(image, 0, 0, canvas.width, canvas.height)
+  // Supersample before comparing so rounding a curve cannot move an entire
+  // antialiasing sample across an edge at the comparison resolution.
+  const detail = document.createElement('canvas')
+  detail.width = canvas.width * 4
+  detail.height = canvas.height * 4
+  const renderer = detail.getContext('2d')
+  if (!renderer) throw new Error('Canvas unavailable')
+  renderer.drawImage(image, 0, 0, detail.width, detail.height)
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(detail, 0, 0, canvas.width, canvas.height)
+  detail.width = 0
   return context.getImageData(0, 0, canvas.width, canvas.height).data
 }
 

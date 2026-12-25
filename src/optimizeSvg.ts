@@ -5,28 +5,78 @@ import {parseDrawing} from './svgActions'
 const preserveComment =
   /^(?!\s*(?:export|Generator: Adobe Illustrator [\d., ]+SVG Export Plug-In [\d., ]+SVG Version: [\d.]+(?: Build \d+\))?)\s*$)/i
 
-export async function optimizeSvg(markup: string): Promise<string> {
-  const candidate = await compressSvg(markup)
-  if (candidate === markup || new Blob([candidate]).size >= new Blob([markup]).size) return markup
-  return (await sameAppearance(markup, candidate)) ? candidate : markup
+// Group collapsing and subtree removal can still drop external targets or
+// attribution even with cleanupIds and inlineStyles disabled.
+function protectedContent(drawing: Document) {
+  const values: string[] = []
+  for (const element of drawing.querySelectorAll('[id],[class],[viewBox],title,desc')) {
+    for (const name of ['id', 'class', 'viewBox']) {
+      if (element.hasAttribute(name)) values.push(name + '=' + element.getAttribute(name))
+    }
+    if (element.localName === 'title' || element.localName === 'desc')
+      values.push(element.localName + '=' + element.textContent)
+  }
+  const comments = drawing.createTreeWalker(drawing, NodeFilter.SHOW_COMMENT)
+  while (comments.nextNode()) {
+    const comment = comments.currentNode.textContent?.trim() ?? ''
+    if (preserveComment.test(comment)) values.push('comment=' + comment)
+  }
+  return JSON.stringify(values.sort())
 }
 
-async function compressSvg(markup: string) {
+export async function optimizeSvg(markup: string): Promise<string> {
   const drawing = parseDrawing(markup)
   if (!drawing || drawing.querySelector('script,foreignObject')) return markup
+  const size = new Blob([markup]).size
+  const protectedValues = protectedContent(drawing)
+  const acceptable = async (candidate: string) => {
+    if (new Blob([candidate]).size >= size) return false
+    const copy = parseDrawing(candidate)
+    return copy && protectedContent(copy) === protectedValues && sameAppearance(markup, candidate)
+  }
+  const animated =
+    drawing.querySelector('animate,animateMotion,animateTransform,animateColor,set,discard') !==
+      null || /animation|transition|keyframes/i.test(markup)
+  let first = markup
+  if (!animated) {
+    const {optimize} = await import('svgo/browser')
+    first = optimize(markup, {
+      plugins: [
+        {
+          name: 'preset-default',
+          params: {
+            overrides: {
+              cleanupIds: false,
+              // Default black in an image can inherit a site's fill when rendered inline.
+              removeUnknownsAndDefaults: {defaultAttrs: false},
+              removeUselessStrokeAndFill: false,
+              inlineStyles: false,
+              minifyStyles: markup.includes('/*') ? false : {usage: false},
+              mergePaths: drawing.querySelector('[class]') ? false : {},
+              removeDesc: false,
+              removeHiddenElems: false,
+              removeComments: {preservePatterns: [preserveComment]},
+              removeMetadata: false,
+            },
+          },
+        },
+      ],
+    }).data
+    if (await acceptable(first)) return first
+  }
+  const fallback = await compressSvg(markup, drawing, animated)
+  return fallback !== first && (await acceptable(fallback)) ? fallback : markup
+}
+
+async function compressSvg(markup: string, drawing: Document, animated: boolean) {
   // A first-frame comparison cannot catch changes to later frames or CSS selectors.
-  if (
-    !drawing.querySelector(
-      'style,animate,animateMotion,animateTransform,animateColor,set,discard,text',
-    ) &&
-    !/animation|transition/i.test(markup)
-  ) {
+  if (!animated && !drawing.querySelector('style,text')) {
     const {optimize} = await import('svgo/browser')
     return optimize(markup, {
       plugins: [
         'removeXMLProcInst',
         {name: 'removeComments', params: {preservePatterns: [preserveComment]}},
-        {name: 'convertPathData', params: {applyTransforms: false, floatPrecision: 5}},
+        {name: 'convertPathData', params: {applyTransforms: false, floatPrecision: 4}},
       ],
     }).data
   }

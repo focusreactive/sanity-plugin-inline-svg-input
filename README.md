@@ -91,7 +91,7 @@ defineField({
 })
 ```
 
-**Optimize SVG** loads the optimizer on demand. SVGO compresses static paths while retaining IDs, the viewBox, accessible names and license comments. Drawings with text, style blocks or animation get conservative whitespace cleanup instead. The saved file can still animate as an image even when sanitization removes animation attributes from the inline preview.
+**Optimize SVG** loads the optimizer on demand. Static files use SVGO's default preset with safeguards for IDs, classes, the viewBox, accessible names and license comments. If the result differs, Studio retries with fewer changes. Animated files get conservative whitespace cleanup. The saved file can still animate as an image even when sanitization removes animation attributes from the inline preview.
 
 Studio offers a smaller copy only if the browser can compare both drawings and their pixels match within a small tolerance. The check samples up to 512 pixels per side. It cannot cover every animation frame, zoom level or site stylesheet. Review the preview and byte counts before accepting, or choose **Keep original**.
 
