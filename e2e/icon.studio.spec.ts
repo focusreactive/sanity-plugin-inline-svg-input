@@ -66,10 +66,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
       await button('Optimize SVG').click()
       await button('Use smaller version').click()
+      // Studio first creates the draft as a copy of the published document, then saves the change.
+      let smaller = compass
       await expect
-        .poll(async () => Buffer.byteLength((await savedIcon()) ?? ''), {timeout: 30000})
-        .toBeLessThan(Buffer.byteLength(compass))
-      const smaller = await savedIcon()
+        .poll(async () => (smaller = (await savedIcon()) ?? compass), {timeout: 30000})
+        .not.toBe(compass)
+      expect(Buffer.byteLength(smaller)).toBeLessThan(Buffer.byteLength(compass))
       expect(comparison).toBe(
         formatComparison(Buffer.byteLength(compass), Buffer.byteLength(smaller)),
       )
