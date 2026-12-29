@@ -44,6 +44,16 @@ const iconExample = defineType({
   ],
 })
 
+const editableIcon = defineType({
+  name: 'editableIcon',
+  title: 'Editable icon',
+  type: 'document',
+  fields: [
+    defineField({name: 'name', type: 'string'}),
+    defineField({name: 'icon', type: 'inlineSvg', options: {edit: true, editCode: true}}),
+  ],
+})
+
 export default defineConfig({
   name: 'inline-svg-dev',
   title: 'Inline SVG dev Studio',
@@ -52,5 +62,5 @@ export default defineConfig({
   projectId: process.env.SANITY_STUDIO_PROJECT_ID ?? 'e2e-unset',
   dataset: process.env.SANITY_STUDIO_DATASET ?? 'e2e',
   plugins: [structureTool(), inlineSvgInput({sharedSvg: true})],
-  schema: {types: [inlineSvgTest, libraryPage, iconExample]},
+  schema: {types: [inlineSvgTest, libraryPage, iconExample, editableIcon]},
 })
