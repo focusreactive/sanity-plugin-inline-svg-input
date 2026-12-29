@@ -1,7 +1,9 @@
+import {useLayoutEffect} from 'react'
 import type {PreviewProps} from 'sanity'
 import {css, styled} from 'styled-components'
 
 import {InlineSvgPreviewComponent} from './InlineSvgPreviewComponent'
+import {backdrop, useSvgVisibility, prepareThumbnail} from './svgVisibility'
 
 const Container = styled.div`
   display: flex;
@@ -20,7 +22,9 @@ const IconStyle = css`
   flex-shrink: 0;
 `
 
-const Icon = styled(InlineSvgPreviewComponent)`
+const Icon = styled.div`
+  padding: 2px;
+  overflow: hidden;
   ${IconStyle}
 `
 
@@ -61,6 +65,10 @@ export const InlineSvgPreviewItem = ({
 }: {
   icon?: string | null
 } & Pick<PreviewProps, 'title' | 'subtitle'>) => {
+  const thumbnail = useSvgVisibility(icon || undefined, true)
+  useLayoutEffect(() => {
+    prepareThumbnail(thumbnail.host.current)
+  })
   if ((title && typeof title !== 'string') || (subtitle && typeof subtitle !== 'string')) {
     return (
       <Container>
@@ -71,7 +79,25 @@ export const InlineSvgPreviewItem = ({
 
   return (
     <Container>
-      {icon ? <Icon value={icon} /> : <IconStub />}
+      {icon ? (
+        <Icon
+          ref={thumbnail.host}
+          {...thumbnail.attributes}
+          data-svg-thumbnail=""
+          style={{backgroundColor: thumbnail.contrast ? backdrop[thumbnail.contrast] : undefined}}
+        >
+          {thumbnail.image ? (
+            <img alt="" src={thumbnail.image} style={{width: '100%', height: '100%'}} />
+          ) : (
+            <InlineSvgPreviewComponent
+              style={{width: '100%', height: '100%'}}
+              value={thumbnail.markup}
+            />
+          )}
+        </Icon>
+      ) : (
+        <IconStub />
+      )}
 
       <TextContainer>
         {title ? <Title>{title}</Title> : <Title $empty>Untitled</Title>}
