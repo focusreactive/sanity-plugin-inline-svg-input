@@ -2,10 +2,37 @@ import {spawnSync} from 'node:child_process'
 import {existsSync, readFileSync, writeFileSync} from 'node:fs'
 import {isAbsolute, join} from 'node:path'
 
+import {buildSections, protectedFile} from './publish.mjs'
+
 const stage = process.argv[2]
 const directory = process.env.FACTORY_DIR
 if (!directory || !isAbsolute(directory) || !['plan', 'build', 'review'].includes(stage)) {
   throw new Error('Expected absolute FACTORY_DIR and plan, build or review')
+}
+
+// Messages of this class are fixed text, safe for a public log. Never put child output in one.
+class StageFailure extends Error {}
+const token = process.env.CLAUDE_CODE_OAUTH_TOKEN
+
+function refuseToken(content) {
+  if (!token) return
+  // Whole groups of three encode the same way whatever the model put after the token.
+  const start = Buffer.from(token.slice(0, token.length - (token.length % 3)))
+  const packed = content.replace(/\s/g, '')
+  if (
+    [token, start.toString('base64'), start.toString('base64url')].some((f) => packed.includes(f))
+  )
+    throw new StageFailure('the output held the Claude token and was discarded')
+}
+
+function failure(result) {
+  if (result.error?.code === 'ETIMEDOUT') return 'no answer in 15 minutes'
+  if (result.error) return 'claude did not run, ' + result.error.code
+  const output = result.stdout + result.stderr
+  if (/(usage|rate|session) limit|hit your .*limit|\b429\b/i.test(output))
+    return 'usage limit reached'
+  if (/authentication|oauth|api key|\/login|\b401\b/i.test(output)) return 'login rejected'
+  return 'claude exit ' + result.status
 }
 
 const read = (name) => readFileSync(join(directory, name), 'utf8')
@@ -27,6 +54,7 @@ function run(role, data) {
     disableAllHooks: true,
     autoMemoryEnabled: false,
     permissions: {
+      blockReadsOutsideWorkingDirectories: true,
       deny: [
         'Read(./.*/**)',
         'Read(./node_modules/**)',
@@ -73,30 +101,72 @@ function run(role, data) {
     {env: environment, input: JSON.stringify(data), encoding: 'utf8', timeout: 900000},
   )
   if (result.status !== 0 || !result.stdout.trim())
-    throw new Error(role + ' failed, exit ' + result.status)
+    throw new StageFailure(role + ': ' + failure(result))
+  refuseToken(result.stdout)
   return result.stdout.trim()
 }
 
-const issue = read('issue.md')
-let report
-if (stage === 'plan') {
-  report = run(stage, {issue})
-  if (!/^(PLAN|ASK|STOP)\n/.test(report)) throw new Error('Invalid plan')
-} else if (stage === 'build') {
-  const plan = read('plan.md')
-  if (!plan.startsWith('PLAN\n')) throw new Error('Plan required')
-  report = run(stage, {issue, plan, review: optional('review.md'), checks: optional('checks.md')})
-} else {
-  const observations = run('observe', {task: 'Upload and inspect an SVG in Studio.'})
-  save('observations', observations)
-  report = run(stage, {
-    issue,
-    observations,
-    diff: read('change.patch'),
-    checks: optional('checks.md'),
-    plan: read('plan.md'),
-    build: read('build.md'),
-  })
-  if (!/^(PASS|FIX|STOP)\n/.test(report)) throw new Error('Invalid review')
+function writePatch() {
+  const env = {...process.env}
+  delete env.CLAUDE_CODE_OAUTH_TOKEN
+  const command = (program, args) => spawnSync(program, args, {env, maxBuffer: 2 ** 24})
+  const git = (...args) => {
+    const result = command('git', [...args, '--', 'src', 'test', 'e2e'])
+    if (result.status !== 0) throw new StageFailure('git ' + args[0] + ' failed')
+    return result.stdout
+  }
+  // A parse error must not stop here: format:check in the harness records the message for repair.
+  command('pnpm', ['exec', 'oxfmt', '--config', 'oxfmt.config.ts', '--write', 'src', 'test', 'e2e'])
+  git('add', '-N')
+  const patch = git('diff', '--no-ext-diff')
+  if (!patch.length) throw new StageFailure('the builder changed nothing')
+  refuseToken(patch.toString())
+  const names = git('diff', '--name-only', '-z').toString().split('\0')
+  if (names.some(protectedFile))
+    throw new StageFailure('the patch touches an instruction file, manifest or tool config')
+  writeFileSync(join(directory, 'change.patch'), patch)
 }
-save(stage, report)
+
+function main() {
+  const issue = read('issue.md')
+  let report
+  if (stage === 'plan') {
+    report = run(stage, {issue})
+    if (!/^(PLAN|ASK|STOP)\n/.test(report))
+      throw new StageFailure('the report did not start with PLAN, ASK or STOP')
+  } else if (stage === 'build') {
+    const plan = read('plan.md')
+    if (!plan.startsWith('PLAN\n')) throw new StageFailure('a plan is required')
+    report = run(stage, {issue, plan, review: optional('review.md'), checks: optional('checks.md')})
+  } else {
+    const observations = run('observe', {task: 'Upload and inspect an SVG in Studio.'})
+    save('observations', observations)
+    report = run(stage, {
+      issue,
+      observations,
+      diff: read('change.patch'),
+      checks: optional('checks.md'),
+      plan: read('plan.md'),
+      build: read('build.md'),
+    })
+    if (!/^(PASS|FIX|STOP)\n/.test(report))
+      throw new StageFailure('the report did not start with PASS, FIX or STOP')
+  }
+  save(stage, report)
+  if (stage !== 'build') return
+  if (report.split('\n')[0] === 'STOP') throw new StageFailure('the builder returned STOP')
+  try {
+    buildSections(report)
+  } catch (error) {
+    throw new StageFailure(error.message)
+  }
+  writePatch()
+}
+
+try {
+  main()
+} catch (error) {
+  const reason = error instanceof StageFailure ? error.message : (error.code ?? error.name)
+  console.error('::error::' + stage + ' stage failed: ' + reason)
+  process.exitCode = 1
+}

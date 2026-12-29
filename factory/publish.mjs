@@ -19,6 +19,26 @@ function check(valid, message) {
   if (!valid) throw new Error(message)
 }
 
+// Files that steer an agent, the package manager or a tool that later runs on the branch.
+export const protectedFile = (name) =>
+  /(^|\/)(claude(\.local)?\.md|agents\.md|skill\.md|package(-lock)?\.json|pnpm-(lock|workspace)\.yaml|yarn\.lock|[tj]sconfig[\w.-]*\.json|[^/]*\.config\.[^/]+)$/i.test(
+    name,
+  )
+
+export function buildSections(build) {
+  check(
+    /release\s*:\W*(current|next|none)\b\W*\w.{3,}/i.test(build.replaceAll('*', '')),
+    'Missing release reason',
+  )
+  const sections = build.split(/^## (Why|Evidence|Merge danger|Notes for reviewer)[ \t]*$/m)
+  check(
+    sections.filter((_, index) => index % 2).join(',') ===
+      'Why,Evidence,Merge danger,Notes for reviewer',
+    'Missing build sections',
+  )
+  return sections
+}
+
 function read(name, maximum) {
   const filename = join(directory, name)
   const metadata = lstatSync(filename)
@@ -130,6 +150,7 @@ function changeTree() {
       match && /^(src|test|e2e)\/(?:[\w-][\w.-]*\/)*[\w-][\w.-]*$/.test(fields[index + 1]),
       'Invalid path or mode',
     )
+    check(!protectedFile(fields[index + 1]), 'Protected file')
     for (const object of match.slice(3)) {
       if (!/^0+$/.test(object)) text(command('git', ['cat-file', 'blob', object]))
     }
@@ -177,17 +198,7 @@ function evidence() {
 function draft() {
   const review = report('review.md')
   check(/^PASS(?:\n|$)/.test(review), 'Review did not pass')
-  const build = report('build.md')
-  check(
-    /release\s*:\W*(current|next|none)\b.{6,}/i.test(build.replaceAll('*', '')),
-    'Missing release reason',
-  )
-  const sections = build.split(/^## (Why|Evidence|Merge danger|Notes for reviewer)[ \t]*$/m)
-  check(
-    sections.filter((_, index) => index % 2).join(',') ===
-      'Why,Evidence,Merge danger,Notes for reviewer',
-    'Missing build sections',
-  )
+  const sections = buildSections(report('build.md'))
   const title = 'chore: propose changes for issue ' + issue
   const branch = 'factory/' + issue + '-' + run + '-' + randomUUID()
   const changes = changeTree()
@@ -277,9 +288,12 @@ function publish() {
   }
 }
 
-try {
-  publish()
-} catch (error) {
-  console.error(/^[a-zA-Z ]+$/.test(error.message) ? error.message : 'Publisher rejected input')
-  process.exitCode = 1
+if (import.meta.main) {
+  try {
+    publish()
+  } catch (error) {
+    const reason = /^[a-zA-Z ]+$/.test(error.message) ? error.message : 'Publisher rejected input'
+    console.error('::error::publish ' + process.argv[2] + ' failed: ' + reason)
+    process.exitCode = 1
+  }
 }

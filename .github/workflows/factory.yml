@@ -9,6 +9,17 @@ on:
 permissions:
   contents: read
 
+# One run per issue at a time. A run that cannot start work gets a group of its own, so a
+# passer-by's comment cannot displace a run that is waiting its turn.
+concurrency:
+  group: >-
+    factory-${{ github.event.issue.number }}-${{
+    (github.event.label.name == 'factory' ||
+    (github.event_name == 'issue_comment' && github.event.comment.user.type != 'Bot' &&
+    contains(github.event.issue.labels.*.name, 'factory') &&
+    contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
+    && 'turn' || github.run_id }}
+
 env:
   ISSUE_NUMBER: ${{ github.event.issue.number }}
   FACTORY_DIR: /tmp/factory
@@ -18,8 +29,8 @@ jobs:
     if: >-
       github.repository == 'focusreactive/sanity-plugin-inline-svg-input' &&
       !github.event.issue.pull_request && github.run_attempt == 1 &&
-      (github.event.label.name == 'ready-for-agent' ||
-       (github.event_name == 'issue_comment' && contains(github.event.issue.labels.*.name, 'ready-for-agent')))
+      (github.event.label.name == 'factory' ||
+       (github.event_name == 'issue_comment' && contains(github.event.issue.labels.*.name, 'factory')))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -75,7 +86,6 @@ jobs:
 
   comment:
     needs: plan
-    concurrency: factory-comment-${{ github.event.issue.number }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -145,17 +155,28 @@ jobs:
     needs: [gate, plan, comment, first, second, finish]
     if: >-
       !cancelled() && (failure() || needs.gate.outputs.decision == 'copy' ||
+      needs.gate.outputs.decision == 'unread' ||
       (needs.comment.outputs.verdict == 'build' && needs.finish.result != 'success'))
     runs-on: ubuntu-latest
     permissions:
       issues: write
     steps:
       - run: |
-          message="Factory stopped. Check the failed step, build.md in the build artifact or review.md and checks.md in the reviewed artifact at $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Resolve the blocker before applying ready-for-agent again."
+          message="Factory stopped at: ${FAILED:-the review, which did not pass}. The run page names the failed step and why, and its artifacts hold the reports: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Resolve the blocker, then remove and add the factory label."
           if [[ "$DECISION" == copy ]]; then
-            message="Factory stopped. A maintainer needs to copy the agreed task to a new issue they own and label that issue ready-for-agent."
+            message="Factory stopped. A maintainer needs to copy the agreed task to a new issue they own and label that issue factory."
+          fi
+          if [[ "$DECISION" == unread ]]; then
+            message='I could not read that answer, so nothing started. Reply with option letters and optional question numbers, separated by commas, for example "1 b, drop 3".'
           fi
           gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$message"
         env:
           DECISION: ${{ needs.gate.outputs.decision }}
+          FAILED: >-
+            ${{ needs.gate.result == 'failure' && 'the access check' ||
+            needs.plan.result == 'failure' && 'planning' ||
+            needs.comment.result == 'failure' && 'posting the plan' ||
+            needs.first.result == 'failure' && 'build round 1' ||
+            needs.second.result == 'failure' && 'build round 2' ||
+            needs.finish.result == 'failure' && 'publishing the draft' || '' }}
           GH_TOKEN: ${{ github.token }}

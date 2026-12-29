@@ -42,12 +42,6 @@ jobs:
       - run: node factory/agent.mjs build
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-      - run: |
-          if grep -qx STOP <(head -1 "$FACTORY_DIR/build.md"); then exit 1; fi
-          pnpm exec oxfmt --config oxfmt.config.ts --write src test e2e >/dev/null 2>&1
-          git add -N -- src test e2e
-          git diff -- src test e2e > "$FACTORY_DIR/change.patch"
-          test -s "$FACTORY_DIR/change.patch"
       - uses: actions/upload-artifact@v4
         if: '!cancelled()'
         with:
@@ -62,7 +56,8 @@ jobs:
   harness:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Six checks of at most four minutes each, plus the install.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:

@@ -12,4 +12,4 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (for example "apply the agent-ready triage label"), use the matching label string from this table. The issue templates apply `needs-triage` to every new issue.
 
-Adding `ready-for-agent` starts the [issue factory](../../factory/README.md) on a maintainer issue. It uses the Claude seat and can open a public draft. A maintainer creates any missing labels once with `gh label create`.
+None of these starts automation. The [issue factory](../../factory/README.md) starts on its own `factory` label, which uses the Claude seat and can open a public draft. A maintainer creates any missing labels once with `gh label create`.

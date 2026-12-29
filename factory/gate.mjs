@@ -7,7 +7,7 @@ import {resume} from './answer.mjs'
 export function authorize(event, canWrite) {
   if (
     event.action !== 'labeled' ||
-    event.label.name !== 'ready-for-agent' ||
+    event.label.name !== 'factory' ||
     event.issue.state !== 'open' ||
     event.issue.pull_request ||
     !canWrite(event.sender.login)

@@ -37,7 +37,7 @@ esac`.replace('$GITHUB_EVENT_PATH.comments', directory + '/comments'),
     body: 'Play motion',
     user: {login: 'writer'},
     state: 'open',
-    labels: [{name: 'ready-for-agent'}],
+    labels: [{name: 'factory'}],
   }
   function gate(payload) {
     writeFileSync(eventFile, JSON.stringify({issue, ...payload}))

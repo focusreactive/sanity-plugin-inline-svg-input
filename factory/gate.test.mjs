@@ -7,7 +7,7 @@ import {authorize} from './gate.mjs'
 test('only writers can label and supply the snapshot', () => {
   const event = {
     action: 'labeled',
-    label: {name: 'ready-for-agent'},
+    label: {name: 'factory'},
     sender: {login: 'guest'},
     issue: {
       user: {login: 'guest'},
@@ -27,7 +27,7 @@ test('only writers can label and supply the snapshot', () => {
 test('a stranger cannot resume or inject instructions into a pending question', () => {
   const event = {
     action: 'created',
-    issue: {state: 'open', labels: [{name: 'ready-for-agent'}]},
+    issue: {state: 'open', labels: [{name: 'factory'}]},
     comment: {
       id: 4,
       user: {login: 'guest'},
@@ -45,7 +45,7 @@ test('a stranger cannot resume or inject instructions into a pending question', 
   )
   event.comment.user.login = 'writer'
   event.comment.body = 'I will check this tomorrow.'
-  assert.equal(pendingQuestion(event, writer, comments), undefined)
+  assert.equal(pendingQuestion(event, writer, comments), 'unread')
   event.comment.body = 'B'
   assert.equal(pendingQuestion(event, writer, comments), '123')
   event.comment.body = '1 b, drop 3'
