@@ -66,10 +66,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
       await button('Optimize SVG').click()
       await button('Use smaller version').click()
-      await expect
-        .poll(async () => Buffer.byteLength((await savedIcon()) ?? ''), {timeout: 30000})
-        .toBeLessThan(Buffer.byteLength(compass))
+      await expect.poll(savedIcon, {timeout: 30000}).not.toBeNull()
       const smaller = await savedIcon()
+      expect(Buffer.byteLength(smaller)).toBeLessThan(Buffer.byteLength(compass))
       expect(comparison).toBe(
         formatComparison(Buffer.byteLength(compass), Buffer.byteLength(smaller)),
       )

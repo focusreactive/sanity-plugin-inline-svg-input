@@ -95,10 +95,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const edited = await savedIcon()
       expect(edited).toContain('<title>Find a store</title>')
       expect(edited).toContain('role="img"')
-      await expect(page.locator('svg[viewBox="0 0 100 100"] path')).toHaveCSS(
-        'fill',
-        'rgb(13, 148, 136)',
-      )
+      await expect(
+        page.getByTestId('form-view').locator('svg[viewBox="0 0 100 100"] path'),
+      ).toHaveCSS('fill', 'rgb(13, 148, 136)')
       const savedRevision = await revision()
 
       await button('Edit code').press('Enter')
