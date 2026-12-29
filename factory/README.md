@@ -1,12 +1,29 @@
 # From an issue to a reviewed draft
 
-**Start.** Open a public issue as a maintainer. Describe what goes wrong, give a fixture and list checks an editor can repeat. Add `factory`. It is separate from the `ready-for-agent` triage label, so sorting tickets never starts a run. Both the author and the person adding the label need write access. For an outside report, copy the agreed task into a maintainer issue. Keep private details out of issues, answers and examples. Anyone can download the evidence. Copy paths from artifacts because posted reports escape bot commands and punctuation.
+**Start.** An issue from the team starts when a maintainer adds the `factory` label. An issue from anybody else goes through the judge first, see below.
 
-**Answer.** The planner posts a plan, asks a question or explains why it stopped. Reply to a question in a new issue comment, for example `1 b, drop 3`. This picks B for question 1 and reverses assumption 3. Use only letters, optional question numbers and `drop N`, separated by commas. A single `B`, `1. b` and `1) B.` work too. A maintainer reply that cannot be read while a question is open gets a short note back. The next plan uses the issue as it stood when labelled and the saved questions and answers. Edits do nothing. Only ASK accepts replies. PLAN builds immediately. To revise PLAN or STOP, cancel any active run, update the issue and reapply the label. Answer within 14 days while the label is on. After expiry, update the issue with your decisions and remove and reapply the label.
+Open a public issue as a maintainer. Describe what goes wrong, give a fixture and list checks an editor can repeat. Add `factory`. It is separate from the `ready-for-agent` triage label, so sorting tickets never starts a run. The person adding the label needs write access. Keep private details out of issues, answers and examples. Anyone can download the evidence. Copy paths from artifacts because posted reports escape bot commands and punctuation.
+
+**Answer.** The planner posts a plan, asks a question or explains why it stopped. A question mentions the author of the issue. The author or a maintainer replies in a new comment, for example `1 b, drop 3`. This picks B for question 1 and reverses assumption 3. Use only letters, optional question numbers and `drop N`, separated by commas. A single `B`, `1. b` and `1) B.` work too. The first reply that cannot be read gets a short note back. The next plan uses the issue as it stood when labelled and the saved questions and answers. On a team issue edits do nothing. Only ASK accepts replies. PLAN builds immediately. To revise PLAN or STOP, cancel any active run, update the issue and reapply the label. After 14 days without an answer the factory posts one reminder. A later answer still works for 90 days while the label is on. After that, update the issue with your decisions and remove and reapply the label.
 
 One run per issue works at a time. A second start waits, and a newer one replaces the one waiting.
 
 **Stop.** Cancel the active Issue factory run in Actions and remove the label to stop further answers. Close an unwanted draft yourself. A person reviews CI, the release choice and the screenshots and merges. After a hand-back, open the linked run and read build.md or the last review and checks before restarting.
+
+## Issues from the community
+
+A judge reads every new or edited issue from a person without write access and picks one reason from a fixed list ([prompts/judge.md](prompts/judge.md)). It has no tools, and only its one-line verdict leaves its job.
+
+- **Go** adds `factory` and starts the run. It ends at a draft, like every run.
+- **Wait** posts one comment and adds `needs-triage`. A maintainer who agrees with the issue adds `factory`. If the text changed in the last ten minutes, the label does nothing and a comment asks to read it again.
+- **An edit** goes back to the judge until a draft exists. A run always works on the text that was judged or approved, with links, pictures and hidden comments taken out.
+- **Questions** can be answered by the author and by maintainers, with option letters only. Everybody else gets one friendly reply. After three rounds of questions the team takes over.
+- **Limits** for the last 24 hours, in [community.mjs](community.mjs): the judge reads 3 texts from one person and 12 in all, starts 1 run for one person and 4 in all, and 1 build for one person and 3 in all. Runs a maintainer starts do not count.
+- **Drafts** from these issues start no CI, because CI runs the proposed code with a network. Read the whole diff before you check out the branch, start CI or mark the draft ready, which starts the Claude review.
+
+The judge can be fooled, so nothing behind it trusts the issue. Everything the factory says in its own name is in [texts.mjs](texts.mjs). Security reports go to [private reporting](https://github.com/focusreactive/sanity-plugin-inline-svg-input/security/advisories/new), which a maintainer turns on once in the repository settings.
+
+The reminder job runs every morning. GitHub pauses scheduled jobs in a repository without commits for 60 days.
 
 ## What runs
 
