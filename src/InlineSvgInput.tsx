@@ -246,11 +246,7 @@ const Input = ({
     setFix(null)
   const pending = fix && !fix.applied ? fix : null
   const displayed = pending?.markup ?? comparison?.markup ?? value
-  const {background, setBackground, failed} = useSvgBackground(
-    backgroundClient,
-    displayed,
-    readOnly,
-  )
+  const {background, setBackground, failed} = useSvgBackground(backgroundClient, value, readOnly)
   const visibility = useSvgVisibility(editing ? undefined : displayed, false, background)
   const {warning, sample} = visibility
   const surface = {...visibility.attributes, 'data-background': background, 'ref': visibility.host}

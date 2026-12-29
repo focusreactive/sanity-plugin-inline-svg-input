@@ -54,11 +54,13 @@ describe('InlineSvgInput', () => {
 
   it('only writes a smaller result after acceptance', async () => {
     const {onChange} = renderInput({value: icon, schemaType: enabled})
+    fireEvent.click(screen.getByText('Dark'))
     fireEvent.click(screen.getByText('Optimize SVG'))
     expect((await screen.findByRole('status')).textContent).toBe(
       '<0.1 KB optimized, 14.3% smaller (<0.1 KB saved)',
     )
     expect(screen.queryByText('<0.1 KB')).toBeNull()
+    expect(screen.getByText('Dark').getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(screen.getByText('Keep original'))
     expect(screen.getByText('<0.1 KB')).toBeTruthy()
     fireEvent.click(screen.getByText('Optimize SVG'))
