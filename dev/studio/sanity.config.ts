@@ -2,6 +2,7 @@ import {defineConfig, defineField, defineType} from 'sanity'
 import {structureTool} from 'sanity/structure'
 
 import {inlineSvgInput} from '../../src'
+import {iconMedia} from './iconMedia'
 
 const libraryPage = defineType({
   name: 'libraryPage',
@@ -47,10 +48,24 @@ const iconExample = defineType({
 const editableIcon = defineType({
   name: 'editableIcon',
   title: 'Editable icon',
+  preview: {
+    select: {title: 'name', icon: 'icon'},
+    prepare({title, icon}) {
+      return {
+        title,
+        subtitle: icon ? undefined : 'No SVG yet',
+        media: icon ? iconMedia(icon) : undefined,
+      }
+    },
+  },
   type: 'document',
   fields: [
     defineField({name: 'name', type: 'string'}),
-    defineField({name: 'icon', type: 'inlineSvg', options: {edit: true, editCode: true}}),
+    defineField({
+      name: 'icon',
+      type: 'inlineSvg',
+      options: {edit: true, editCode: true, optimize: true, currentColor: true},
+    }),
   ],
 })
 

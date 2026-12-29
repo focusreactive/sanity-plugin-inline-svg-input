@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <style>@keyframes pulse{50%{opacity:.2}}.beacon{animation:pulse 2s infinite}</style><g class="beacon"><circle cx="50" cy="50" r="36" fill="#ee6040"/></g>
+</svg>

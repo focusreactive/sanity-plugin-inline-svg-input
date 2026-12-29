@@ -1,11 +1,14 @@
+import {useLayoutEffect} from 'react'
 import type {PreviewProps} from 'sanity'
-import {css, styled} from 'styled-components'
+import {styled} from 'styled-components'
 
 import {InlineSvgPreviewComponent} from './InlineSvgPreviewComponent'
+import {backdrop, useSvgVisibility, prepareThumbnail} from './svgVisibility'
 
 const Container = styled.div`
   display: flex;
   align-items: center;
+  gap: 8px;
   box-sizing: border-box;
 
   * {
@@ -13,19 +16,28 @@ const Container = styled.div`
   }
 `
 
-const IconStyle = css`
+const IconSlot = styled.div`
   width: 35px;
   height: 35px;
-  margin-right: 8px;
   flex-shrink: 0;
 `
 
-const Icon = styled(InlineSvgPreviewComponent)`
-  ${IconStyle}
-`
+const Icon = styled.div`
+  padding: 2px;
+  overflow: hidden;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
 
-const IconStub = styled.div`
-  ${IconStyle}
+  /* Studio gives SVGs inside list media the dimensions of a toolbar icon. */
+  & > img,
+  & > [data-inline-svg-preview] > svg {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none;
+    max-height: none;
+  }
 `
 
 const Title = styled.span<{$empty?: boolean}>`
@@ -54,6 +66,30 @@ const TextContainer = styled.div`
   overflow: hidden;
 `
 
+export function SvgThumbnail({icon}: {icon: string}) {
+  const thumbnail = useSvgVisibility(icon || undefined, true)
+  useLayoutEffect(() => {
+    prepareThumbnail(thumbnail.host.current)
+  })
+  return (
+    <Icon
+      ref={thumbnail.host}
+      {...thumbnail.attributes}
+      data-svg-thumbnail=""
+      style={{backgroundColor: thumbnail.contrast ? backdrop[thumbnail.contrast] : undefined}}
+    >
+      {thumbnail.image ? (
+        <img alt="" src={thumbnail.image} style={{width: '100%', height: '100%'}} />
+      ) : (
+        <InlineSvgPreviewComponent
+          style={{width: '100%', height: '100%'}}
+          value={thumbnail.markup}
+        />
+      )}
+    </Icon>
+  )
+}
+
 export const InlineSvgPreviewItem = ({
   icon,
   title,
@@ -71,7 +107,7 @@ export const InlineSvgPreviewItem = ({
 
   return (
     <Container>
-      {icon ? <Icon value={icon} /> : <IconStub />}
+      <IconSlot>{icon && <SvgThumbnail icon={icon} />}</IconSlot>
 
       <TextContainer>
         {title ? <Title>{title}</Title> : <Title $empty>Untitled</Title>}

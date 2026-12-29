@@ -40,7 +40,7 @@ describe('InlineSvgInput', () => {
     'switches backgrounds without enabling edits or patching the value',
     (props) => {
       const {container, onChange} = renderInput({value: icon, ...props})
-      for (const choice of ['Dark', 'Light', 'Studio']) {
+      for (const choice of ['Dark', 'Light', 'Auto']) {
         const button = screen.getByText(choice)
         fireEvent.click(button)
         expect(button.getAttribute('aria-pressed')).toBe('true')
@@ -54,11 +54,13 @@ describe('InlineSvgInput', () => {
 
   it('only writes a smaller result after acceptance', async () => {
     const {onChange} = renderInput({value: icon, schemaType: enabled})
+    fireEvent.click(screen.getByText('Dark'))
     fireEvent.click(screen.getByText('Optimize SVG'))
     expect((await screen.findByRole('status')).textContent).toBe(
       '<0.1 KB optimized, 14.3% smaller (<0.1 KB saved)',
     )
     expect(screen.queryByText('<0.1 KB')).toBeNull()
+    expect(screen.getByText('Dark').getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(screen.getByText('Keep original'))
     expect(screen.getByText('<0.1 KB')).toBeTruthy()
     fireEvent.click(screen.getByText('Optimize SVG'))
@@ -122,7 +124,7 @@ describe('InlineSvgInput', () => {
     const markup = '  <svg/>\n'
     fireEvent.paste(input, {clipboardData: {getData: () => markup}})
     expect(onChange).toHaveBeenCalledWith(set(markup))
-    const drawing = fixture('hostile.svg')
+    const drawing = fixture('unsafe/hostile.svg')
     fireEvent.drop(input, {dataTransfer: {files: [new File([drawing], 'drawing.svg')]}})
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(set(drawing)))
   })
@@ -143,7 +145,7 @@ describe('InlineSvgInput', () => {
     cleanup()
     renderInput({value: value.replace('a', 'é')})
     expect(screen.getByText('102.4 KB')).toBeTruthy()
-    expect(screen.getByText(/Over 102.4 KB/)).toBeTruthy()
+    expect(screen.getByText(/Consider optimizing/)).toBeTruthy()
   })
 
   it('offers an upload button tied to the file input when the field is empty', () => {
@@ -177,7 +179,7 @@ describe('InlineSvgInput', () => {
   })
 
   it('renders the stored value sanitized, never the raw markup', () => {
-    const {container} = renderInput({value: fixture('hostile.svg')})
+    const {container} = renderInput({value: fixture('unsafe/hostile.svg')})
     expect(container.querySelector('svg circle')).not.toBeNull()
     expect(container.querySelector('script, foreignObject, iframe')).toBeNull()
     expect(container.innerHTML).not.toMatch(/javascript:|\sonload=|\sonclick=/i)

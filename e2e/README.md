@@ -34,3 +34,5 @@ The Studio needs a signed-in user, which an agent cannot get on its own. Someone
 With those set, `pnpm test:e2e` starts `dev/studio` on port 3333, signs in by writing the token to the Studio's `__studio_auth_token_<projectId>` localStorage key (the way Sanity's own plugin e2e suite does), and takes `studio-*.png` shots at 1440 and 420 wide in light and dark.
 
 To try the dev Studio by hand: `SANITY_STUDIO_PROJECT_ID=<id> SANITY_STUDIO_DATASET=e2e pnpm dev:studio`.
+
+To put the test dataset back to a clean state, run `node dev/studio/reset.mjs` with the same three variables. It deletes every test document, drafts included, and adds each drawing from `test/fixtures/`, one shared SVG and two pages that use it.
