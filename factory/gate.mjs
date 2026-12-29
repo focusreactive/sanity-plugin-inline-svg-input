@@ -1,13 +1,13 @@
-import {execFileSync} from 'node:child_process'
+import {spawnSync} from 'node:child_process'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 
 import {resume} from './answer.mjs'
-import {community, gh, issueComments, judgedToday, snapshot} from './community.mjs'
+import {community, fingerprint, gh, issueComments, judgedToday, snapshot} from './community.mjs'
 
 const tenMinutes = 600000
 
-export function authorize(event, canWrite, lastEdit) {
+export function authorize(event, canWrite, times) {
   if (
     event.action !== 'labeled' ||
     event.label.name !== 'factory' ||
@@ -16,12 +16,16 @@ export function authorize(event, canWrite, lastEdit) {
     !canWrite(event.sender.login)
   )
     return 'ignore'
-  // The label approves a text the person has read, so a stranger must not swap it at the last moment.
-  if (!canWrite(event.issue.user.login) && Date.now() - lastEdit() < tenMinutes) return 'changed'
+  // The label approves a text the person has read, so a stranger must not swap it at the last
+  // moment. Later edits count too, because GitHub only tells when the last one happened.
+  if (!canWrite(event.issue.user.login)) {
+    const {edited, approved} = times()
+    if (!approved || edited > approved - tenMinutes) return 'changed'
+  }
   return 'start'
 }
 
-function lastEdit(number) {
+function readTimes(number) {
   const [owner, name] = process.env.GITHUB_REPOSITORY.split('/')
   const found = JSON.parse(
     gh([
@@ -34,11 +38,15 @@ function lastEdit(number) {
       '-f',
       'name=' + name,
       '-f',
-      'query=query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){lastEditedAt timelineItems(last:1,itemTypes:[RENAMED_TITLE_EVENT]){nodes{... on RenamedTitleEvent{createdAt}}}}}}',
+      'query=query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){lastEditedAt renamed:timelineItems(last:1,itemTypes:[RENAMED_TITLE_EVENT]){nodes{... on RenamedTitleEvent{createdAt}}} labeled:timelineItems(last:50,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt label{name}}}}}}}',
     ]),
   ).data.repository.issue
-  const times = [found.lastEditedAt, found.timelineItems.nodes[0]?.createdAt]
-  return Math.max(0, ...times.filter(Boolean).map((time) => Date.parse(time)))
+  const label = found.labeled.nodes.findLast((one) => one.label.name === 'factory')
+  const edits = [found.lastEditedAt, found.renamed.nodes[0]?.createdAt].filter(Boolean)
+  return {
+    edited: Math.max(0, ...edits.map((time) => Date.parse(time))),
+    approved: label && Date.parse(label.createdAt),
+  }
 }
 
 if (import.meta.main) {
@@ -46,7 +54,7 @@ if (import.meta.main) {
   const known = new Map()
   const canWrite = (login) => {
     if (!known.has(login)) {
-      const permission = execFileSync(
+      const {status, stdout, stderr} = spawnSync(
         'gh',
         [
           'api',
@@ -55,8 +63,10 @@ if (import.meta.main) {
           '.permission',
         ],
         {encoding: 'utf8'},
-      ).trim()
-      known.set(login, ['write', 'maintain', 'admin'].includes(permission))
+      )
+      // A deleted or renamed account has no access. Any other failure stops the run.
+      if (status !== 0 && !/\(HTTP 404\)/.test(stderr)) throw new Error('No answer about access')
+      known.set(login, status === 0 && ['write', 'maintain', 'admin'].includes(stdout.trim()))
     }
     return known.get(login)
   }
@@ -64,7 +74,7 @@ if (import.meta.main) {
   let decision
   if (event.comment) decision = resume(event, canWrite)
   else if (event.action === 'labeled')
-    decision = authorize(event, canWrite, () => lastEdit(issue.number))
+    decision = authorize(event, canWrite, () => readTimes(issue.number))
   else {
     decision = community(event, {
       canWrite,
@@ -73,6 +83,10 @@ if (import.meta.main) {
     })
   }
   const outside = decision !== 'ignore' && !canWrite(issue.user.login)
+  const isNew = ['start', 'judge'].includes(decision) && !event.comment
+  const text = isNew && outside ? snapshot(issue) : issue.title + '\n\n' + (issue.body ?? '')
+  // An edit that is not in this event has an event of its own, which goes to the judge.
+  if (text === undefined) decision = decision === 'judge' ? 'ignore' : 'changed'
   writeFileSync(
     process.env.GITHUB_OUTPUT,
     'decision=' + decision + '\ncommunity=' + outside + '\n',
@@ -80,11 +94,14 @@ if (import.meta.main) {
       flag: 'a',
     },
   )
-  if (['start', 'judge'].includes(decision) && !event.comment) {
+  if (isNew && text !== undefined) {
     const save = (name, content) => writeFileSync(join(process.env.FACTORY_DIR, name), content)
     // Whoever approved the text decides later whether the daily limits for strangers apply.
     save('approved-by.txt', decision === 'judge' ? 'judge' : 'team')
-    save('authors.json', JSON.stringify([issue.user.login]))
-    save('issue.md', outside ? snapshot(issue) : issue.title + '\n\n' + (issue.body ?? ''))
+    save('community.txt', String(outside))
+    save('fingerprint.txt', fingerprint(issue))
+    // Everybody but a stranger who wrote part of the text. They must still have access later.
+    save('authors.json', JSON.stringify(outside ? [] : [issue.user.login]))
+    save('issue.md', text)
   }
 }

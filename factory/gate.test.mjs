@@ -18,11 +18,13 @@ test('only writers can label and supply the snapshot', () => {
   const canWrite = (login) => login === 'writer'
   assert.equal(authorize(event, canWrite), 'ignore')
   event.sender.login = 'writer'
-  const hourAgo = () => Date.now() - 3600000
-  assert.equal(authorize(event, canWrite, hourAgo), 'start')
-  assert.equal(authorize(event, canWrite, Date.now), 'changed')
+  const hour = 3600000
+  const edit = (edited) => () => ({edited, approved: 2 * hour})
+  assert.equal(authorize(event, canWrite, edit(hour)), 'start')
+  assert.equal(authorize(event, canWrite, edit(2 * hour - 1000)), 'changed')
+  assert.equal(authorize(event, canWrite, edit(3 * hour)), 'changed')
   event.issue.user.login = 'writer'
-  assert.equal(authorize(event, canWrite, Date.now), 'start')
+  assert.equal(authorize(event, canWrite, edit(3 * hour)), 'start')
   event.issue.pull_request = {}
   assert.equal(authorize(event, canWrite), 'ignore')
 })

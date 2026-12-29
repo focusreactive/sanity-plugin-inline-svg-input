@@ -103,6 +103,8 @@ try {
   }
   patch('src/new.ts', '100644', 'bad\0data')
   run(false)
+  patch('src/new.ts', '100644', 'a\u200Bb')
+  run(false)
   patch('src/new.ts')
   const log = run(true)
   for (const token of [
@@ -115,7 +117,15 @@ try {
   ])
     assert.ok(log.includes(token), token)
   // A stranger's issue: a person reads the diff before CI runs it with a network.
+  write('issue.md', 'Judged text')
+  assert.throws(() => run(true, 'draft', 'true'), /Missing screenshots/)
+  writeFileSync(
+    root + '/shots/harness-logo-dark-420.png',
+    readFileSync(root + '/shots/sub/sample.png'),
+  )
   const outside = run(true, 'draft', 'true')
+  assert.match(outside, /Judged text/)
+  assert.equal(outside.match(/!\[Studio preview\]/g).length, 1)
   assert.doesNotMatch(outside, /ci\.yml/)
   assert.match(outside, /From a community issue/)
   assert.match(outside, /project\/pull\/99/)

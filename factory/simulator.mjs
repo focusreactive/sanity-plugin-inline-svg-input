@@ -61,11 +61,26 @@ if (args[0] === 'run' && args[1] === 'download') {
   const method = option('--method') ?? (args.includes('--input') ? 'POST' : 'GET')
   const issue = Number(/issues\\/(\\d+)\\//.exec(target)?.[1])
   if (target === 'graphql') {
-    print({data: {repository: {issue: {lastEditedAt: store.edited, timelineItems: {nodes: []}}}}})
+    const time = (value) => value && {createdAt: value}
+    const labeled = [{label: {name: 'other'}, ...time(store.edited)}, {label: {name: 'factory'}, ...time(store.labeled)}]
+    print({data: {repository: {issue: {
+      lastEditedAt: store.edited,
+      renamed: {nodes: []},
+      labeled: {nodes: store.labeled ? labeled : []},
+    }}}})
   } else if (target.includes('/collaborators/')) {
+    if (target.includes('/deleted/')) {
+      console.error('gh: deleted is not a user (HTTP 404)')
+      process.exit(1)
+    }
     print({permission: target.includes('/writer/') ? 'write' : 'read'})
   } else if (target.includes('/runs')) {
-    print({total_count: store.total ?? store.runs.length, workflow_runs: store.runs})
+    const actor = args.find((argument) => argument.startsWith('actor='))?.slice(6)
+    const page = Number(args.find((argument) => argument.startsWith('page=')).slice(5))
+    const found = store.runs.filter((run) => !actor || run.actor.login === actor).toReversed()
+    print({workflow_runs: found.slice(100 * page - 100, 100 * page)})
+  } else if (/issues\\/\\d+$/.test(target)) {
+    print({...store.issue, body_text: store.shown ?? store.issue.body})
   } else if (target.includes('/labels')) {
     const current = (store.labels[issue] ??= [])
     if (method === 'POST') store.labels[issue] = [...new Set([...current, ...input().labels])]
@@ -104,6 +119,8 @@ export function world(context) {
     dispatched: [],
     race: [],
     edited: null,
+    labeled: null,
+    issue: null,
     next: 1000,
   }
   writeFileSync(path, JSON.stringify(initial))
@@ -162,6 +179,9 @@ export function world(context) {
       const run = {run_number: number, display_title: title, actor: payload.sender}
       change({runs: [...store().runs, run]})
     }
+    change({issue: store().newer ?? {title: issue.title, body: issue.body}})
+    if (payload.action === 'labeled')
+      change({labeled: store().approved ?? new Date().toISOString()})
     node(['gate.mjs'])
     const {decision} = values()
     if (decision === 'judge') writeFileSync(join(directory, 'judge.md'), judge + '\n')

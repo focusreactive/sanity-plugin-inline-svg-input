@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {limits} from './community.mjs'
-import {newIssue, opened, world} from './simulator.mjs'
+import {edited, newIssue, opened, world} from './simulator.mjs'
 import * as texts from './texts.mjs'
 
 test('daily limits hold for one person and for everybody', (context) => {
@@ -25,10 +25,17 @@ test('daily limits hold for one person and for everybody', (context) => {
   assert.equal(starts.filter(Boolean).length, limits.go.everybody)
   const plans = crowd.store().comments.filter((item) => /factory-plan:\d+ -->$/.test(item.body))
   assert.equal(plans.length, limits.plan.everybody)
+})
 
-  const flood = world(context)
-  flood.change({total: 5000})
-  assert.equal(flood.happen(opened(newIssue())).decision, 'ignore')
+test('one person uses up only their own share, and a deleted account stops nobody', (context) => {
+  const {happen, change, store} = world(context)
+  const actor = {id: 77, login: 'deleted', type: 'User'}
+  const title = 'Factory issue 9 edited'
+  const runs = Array.from({length: 1500}, () => ({run_number: 0, display_title: title, actor}))
+  change({runs})
+  assert.equal(happen(opened(newIssue())).decision, 'judge')
+  assert.equal(happen(edited(newIssue({number: 9, user: actor}))).decision, 'ignore')
+  assert.equal(store().comments.length, 1)
 })
 
 test('two runs that take the last place at once leave only one start', (context) => {

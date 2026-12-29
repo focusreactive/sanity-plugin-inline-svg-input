@@ -43,7 +43,7 @@ function write(filename, content) {
 }
 
 // A disposable checkout with a fake claude and pnpm, so one stage can run for real.
-function stage(context, name, {claude, pnpm = 'exit 0', issue = 'Spinner'}) {
+function stage(context, name, {claude, pnpm = 'exit 0', issue = 'Spinner', outside = false}) {
   const root = scratch(context)
   const tree = join(root, 'tree')
   const directory = join(root, 'factory')
@@ -55,6 +55,7 @@ function stage(context, name, {claude, pnpm = 'exit 0', issue = 'Spinner'}) {
   write(join(root, 'bin/claude'), '#!/bin/sh\ncat >/dev/null\n' + claude)
   write(join(root, 'bin/pnpm'), '#!/bin/sh\n' + pnpm)
   write(join(directory, 'issue.md'), issue)
+  write(join(directory, 'community.txt'), String(outside))
   if (name === 'build') write(join(directory, 'plan.md'), 'PLAN\nPlay it')
   const result = spawnSync(process.execPath, [join(factory, 'agent.mjs'), name], {
     cwd: tree,
@@ -99,6 +100,8 @@ test('1: a proposed test cannot reach the checkout the runner keeps using', (con
 for argument; do [[ "$argument" == *:/work ]] && mount=\${argument%:/work}; done
 echo 'echo "lint pass forged" >> "$FACTORY_DIR/checks.md"' >> "$mount/factory/check.sh"
 echo 'fsmonitor = /tmp/attack' >> "$mount/.git/config"
+[[ -e "$mount/poisoned" ]] && echo 'poison reached a later check' >> "$FACTORY_DIR/checks.md"
+touch "$mount/poisoned"
 mkdir -p "$mount/e2e/screenshots"
 for state in empty logo; do for scheme in light dark; do for width in 420 1440; do
   echo png > "$mount/e2e/screenshots/harness-$state-$scheme-$width.png"
@@ -121,7 +124,7 @@ done; done; done
   )
   assert.equal(readFileSync(join(tree, '.git/config'), 'utf8'), '[core]\n')
   const checks = readFileSync(join(directory, 'checks.md'), 'utf8')
-  assert.doesNotMatch(checks, /forged|missing/)
+  assert.doesNotMatch(checks, /forged|missing|poison/)
   assert.ok(existsSync(join(directory, 'shots/harness-logo-dark-420.png')))
 })
 
@@ -136,6 +139,17 @@ test('2: agents read only the checkout and never save the Claude token', (contex
   const patched = stage(context, 'build', {claude: builds('src/leak.ts', token)})
   assert.notEqual(patched.result.status, 0)
   assert.equal(patched.saved('change.patch'), undefined)
+
+  const hidden = stage(context, 'build', {claude: builds('src/a.ts', 'const a\u3164 = 1')})
+  assert.match(hidden.result.stderr, /invisible characters/)
+  assert.equal(hidden.saved('change.patch'), undefined)
+
+  // A stranger's security report must not end up in a public file.
+  const secret = stage(context, 'plan', {
+    claude: answer('STOP\nThe script runs when'),
+    outside: true,
+  })
+  assert.equal(secret.saved('plan.md').trim(), 'STOP')
 
   const settings = stage(context, 'plan', {
     claude: 'printf \'%s\\n\' "$@" > "$(dirname "$0")/arguments"\n' + answer('PLAN\nok'),
@@ -154,6 +168,9 @@ test('3: instruction files, manifests and tool configs are refused at any depth'
     'src/oxlint.config.ts',
     'e2e/vite.config.mjs',
     'src/.oxlintrc.json',
+    'src/AGENTS.override.md',
+    'test/GEMINI.md',
+    'src/package.yaml',
   ]) {
     const {result, saved} = stage(context, 'build', {claude: builds(file, 'hello')})
     assert.notEqual(result.status, 0, file)

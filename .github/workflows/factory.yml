@@ -20,7 +20,9 @@ concurrency:
     contains(github.event.issue.labels.*.name, 'factory') &&
     (github.event.comment.user.id == github.event.issue.user.id ||
     contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))))
-    && 'turn' || github.event_name == 'issue_comment' && 'others' || github.run_id }}
+    && 'turn' || github.event_name == 'issue_comment' && format('others-{0}', github.event.comment.user.id) || github.run_id }}
+  # By default a new run cancels the one that waits. An edit must not vanish that way.
+  queue: max
 
 env:
   ISSUE_NUMBER: ${{ github.event.issue.number }}

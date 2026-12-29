@@ -2,7 +2,7 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 
-import {issueComments, marks, state} from './community.mjs'
+import {fingerprint, issueComments, marks, state} from './community.mjs'
 
 // "1 b, drop 3", "1. b", "1) B." and a bare "B" are all answers. Nothing else reaches an agent,
 // so an answer cannot carry instructions.
@@ -32,8 +32,9 @@ export function pendingQuestion(event, canWrite, comments) {
   const isAuthor = Boolean(comment.user.id) && comment.user.id === issue.user?.id
   const replied = (kind, value, after = 0) =>
     marks(posted).some((one) => one.kind === kind && one.value === value && one.id > after)
+  const replies = marks(posted).filter((one) => one.kind === 'other').length
   if (!isAuthor && !canWrite(comment.user.login))
-    return replied('other', String(comment.user.id)) ? undefined : 'other'
+    return replied('other', String(comment.user.id)) || replies >= 10 ? undefined : 'other'
   if (readable(comment.body)) return latest.value
   return replied('unread', undefined, latest.id) ? undefined : 'unread'
 }
@@ -63,8 +64,9 @@ export function resume(event, canWrite) {
   }
   const authors = JSON.parse(read('authors.json'))
   writeFileSync(join(directory, 'question.txt'), run)
-  const trusted = (login) => login === event.issue.user.login || canWrite(login)
-  if (!authors.every(trusted) || !read('plan.md').startsWith('ASK\n')) return 'restart'
+  if (!authors.every(canWrite) || !read('plan.md').startsWith('ASK\n')) return 'restart'
+  const outside = read('community.txt') === 'true'
+  if (outside && read('fingerprint.txt') !== fingerprint(event.issue)) return 'restart'
   writeFileSync(
     join(directory, 'issue.md'),
     read('issue.md') +
@@ -73,9 +75,11 @@ export function resume(event, canWrite) {
       '\nAnswer\n' +
       event.comment.body.trim(),
   )
-  writeFileSync(
-    join(directory, 'authors.json'),
-    JSON.stringify([...authors, event.comment.user.login]),
-  )
+  if (!outside || event.comment.user.id !== event.issue.user.id) {
+    writeFileSync(
+      join(directory, 'authors.json'),
+      JSON.stringify([...authors, event.comment.user.login]),
+    )
+  }
   return 'start'
 }

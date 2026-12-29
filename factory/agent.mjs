@@ -2,6 +2,7 @@ import {spawnSync} from 'node:child_process'
 import {existsSync, readFileSync, writeFileSync} from 'node:fs'
 import {isAbsolute, join} from 'node:path'
 
+import {invisible} from './community.mjs'
 import {buildSections, protectedFile} from './publish.mjs'
 
 const stage = process.argv[2]
@@ -122,6 +123,14 @@ function writePatch() {
   const patch = git('diff', '--no-ext-diff')
   if (!patch.length) throw new StageFailure('the builder changed nothing')
   refuseToken(patch.toString())
+  if (
+    /^\+/m.test(patch) &&
+    patch
+      .toString()
+      .split('\n')
+      .some((line) => line[0] === '+' && invisible.test(line))
+  )
+    throw new StageFailure('the patch adds invisible characters')
   const names = git('diff', '--name-only', '-z').toString().split('\0')
   if (names.some(protectedFile))
     throw new StageFailure('the patch touches an instruction file, manifest or tool config')
@@ -140,6 +149,8 @@ function main() {
     report = run(stage, {issue})
     if (!/^(PLAN|ASK|STOP)\n/.test(report))
       throw new StageFailure('the report did not start with PLAN, ASK or STOP')
+    // Reports are public files, and a stranger's issue may describe a security problem.
+    if (report.startsWith('STOP') && optional('community.txt') === 'true') report = 'STOP\n'
   } else if (stage === 'build') {
     const plan = read('plan.md')
     if (!plan.startsWith('PLAN\n')) throw new StageFailure('a plan is required')

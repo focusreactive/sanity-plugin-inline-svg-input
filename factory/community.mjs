@@ -1,4 +1,5 @@
 import {execFileSync} from 'node:child_process'
+import {createHash} from 'node:crypto'
 
 // Limits for issues from people without write access. All counts cover the last 24 hours.
 export const limits = {
@@ -54,27 +55,41 @@ const states = new Set(['go', 'wait', 'ask', 'plan', 'draft', 'stop'])
 export const marks = (comments) => comments.map(mark).filter(Boolean)
 export const state = (comments) => marks(comments).findLast((one) => states.has(one.kind))
 
-// GitHub shows a reader none of this, so a person who approves an issue would not know that the
-// agents see it. Links go too: no agent can open one and none should repeat one.
+// Characters a reader cannot see. No proposed file may hold one either.
+export const invisible = /[\p{Cf}\p{DI}]/u
+
 export function clean(text) {
-  return (
-    text
-      .normalize('NFC')
-      .replaceAll('\r\n', '\n')
-      .replace(/[\p{Cf}\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}]/gu, '')
-      .replace(/[^\P{Cc}\n\t]/gu, '')
-      .replace(/<!--[\s\S]*?(?:-->|$)/g, '[hidden comment removed]')
-      .replace(/^ {0,3}\[[^\]\n]+\]:.*$/gm, '[link removed]')
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, '[image removed]')
-      // Only a target that looks like an address, because items[0](event) is code.
-      .replace(/\[([^\]]*)\]\([^)]*[/:.#][^)]*\)/g, '$1 [link removed]')
-      .replace(/\b(?:[a-z][a-z\d+.-]*:\/\/|www\.)[^\s<>"'`)\]]+/gi, (link) =>
-        /^http:\/\/www\.w3\.org\/[\w/#.-]*$/.test(link) ? link : '[link removed]',
-      )
-  )
+  return text
+    .normalize('NFC')
+    .replaceAll('\r\n', '\n')
+    .replace(new RegExp(invisible, 'gu'), '')
+    .replace(/[^\P{Cc}\n\t]/gu, '')
+    .replace(/\b(?:[a-z][a-z\d+.-]{1,20}:\/\/|www\.)[^\s<>"'`)\]]+/gi, (link) =>
+      /^http:\/\/www\.w3\.org\/[\w/#.-]*$/.test(link) ? link : '[link removed]',
+    )
 }
 
-export const snapshot = (issue) => clean(issue.title) + '\n\n' + clean(issue.body ?? '')
+export const fingerprint = (issue) =>
+  createHash('sha256')
+    .update(JSON.stringify([issue.title, issue.body ?? '']))
+    .digest('hex')
+
+// Agents get the text as GitHub shows it to a person, because Markdown has many ways to hide a
+// line that only a machine would read. Undefined means the issue has changed since the event.
+export function snapshot(issue) {
+  const [shown] = lines(
+    gh([
+      'api',
+      'repos/{owner}/{repo}/issues/' + issue.number,
+      '-H',
+      'Accept: application/vnd.github.full+json',
+      '--jq',
+      '{title,body,text:.body_text}',
+    ]),
+  )
+  if (fingerprint(shown) !== fingerprint(issue)) return undefined
+  return clean(shown.title) + '\n\n' + clean(shown.text ?? '')
+}
 
 export function community(event, {canWrite, comments, judged}) {
   const {issue, sender} = event
@@ -96,12 +111,11 @@ export function community(event, {canWrite, comments, judged}) {
   return 'judge'
 }
 
-// Every run is in GitHub's own list with a rising number, so runs that start together still agree
-// on who came first, and nobody can remove an entry.
-export function judgedToday(sender, canWrite) {
+function eventRuns(...filter) {
   const runs = []
+  // GitHub lists at most 1000.
   for (let page = 1; page <= 10; page += 1) {
-    const [{total, found}] = lines(
+    const found = lines(
       gh([
         'api',
         '--method',
@@ -115,27 +129,34 @@ export function judgedToday(sender, canWrite) {
         'per_page=100',
         '-F',
         'page=' + page,
+        ...filter,
         '--jq',
-        '{total:.total_count,found:[.workflow_runs[]|{number:.run_number,title:.display_title,id:.actor.id,login:.actor.login}]}',
+        '[.workflow_runs[]|{number:.run_number,title:.display_title,id:.actor.id,login:.actor.login}]',
       ]),
     )
-    // GitHub lists at most 1000. More than that in a day is a flood.
-    if (total > 1000) return {person: Infinity, everybody: Infinity}
     runs.push(...found)
     if (found.length < 100) break
   }
-  const earlier = runs.filter(
+  return runs.filter(
     (run) =>
       run.number < Number(process.env.GITHUB_RUN_NUMBER) &&
       /^Factory issue \d+ (opened|edited)$/.test(run.title),
   )
-  const people = new Map(earlier.map((run) => [run.login, run.id]))
-  if (people.size > 30) return {person: Infinity, everybody: Infinity}
-  const outside = new Set([...people.keys()].filter((login) => !canWrite(login)))
-  return {
-    person: earlier.filter((run) => run.id === sender.id).length,
-    everybody: earlier.filter((run) => outside.has(run.login)).length,
+}
+
+// Every run is in GitHub's own list with a rising number, so runs that start together still agree
+// on who came first, and nobody can remove an entry.
+export function judgedToday(sender, canWrite) {
+  const own = eventRuns('-f', 'actor=' + sender.login).length
+  if (own >= limits.judged.person) return {person: own, everybody: 0}
+  const people = Map.groupBy(eventRuns(), (run) => run.id)
+  let everybody = 0
+  for (const runs of people.values()) {
+    if (everybody >= limits.judged.everybody) break
+    // One person's many edits use up only that person's share.
+    if (!canWrite(runs[0].login)) everybody += Math.min(runs.length, limits.judged.person)
   }
+  return {person: Math.max(own, people.get(sender.id)?.length ?? 0), everybody}
 }
 
 // How many of today's marks of this kind came before the given comment.

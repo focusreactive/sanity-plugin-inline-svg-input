@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join, isAbsolute} from 'node:path'
 
 import {questionFor} from './answer.mjs'
-import {issueComments, limits, marks} from './community.mjs'
+import {invisible, issueComments, limits, marks} from './community.mjs'
 import {comment, handToTeam, reserve} from './post.mjs'
 import * as texts from './texts.mjs'
 
@@ -26,10 +26,12 @@ function check(valid, message) {
 
 // Files that steer an agent, the package manager or a tool that later runs on the branch.
 // Hidden files are on the list because tools read configs such as .oxlintrc.json in any folder.
+// Agents read many Markdown names (AGENTS.override.md, GEMINI.md), so only known ones pass.
 export const protectedFile = (name) =>
-  /(^|\/)(\.[^/]*|claude(\.local)?\.md|agents\.md|skill\.md|package(-lock)?\.json|pnpm-(lock|workspace)\.yaml|yarn\.lock|[tj]sconfig[\w.-]*\.json|[^/]*\.config\.[^/]+)$/i.test(
+  /(^|\/)(\.[^/]*|package[\w.-]*\.(json|ya?ml)|pnpm-[\w-]+\.yaml|yarn\.lock|[tj]sconfig[\w.-]*\.json|[^/]*\.config\.[^/]+)$/i.test(
     name,
-  )
+  ) ||
+  (/\.mdx?$/i.test(name) && !/(^|\/)(README|ARTWORK)\.md$/.test(name))
 
 export function buildSections(build) {
   check(
@@ -115,7 +117,7 @@ function plan() {
   const build = () => writeFileSync(process.env.GITHUB_OUTPUT, 'verdict=build\n', {flag: 'a'})
   if (community && content.startsWith('ASK')) {
     // A question is the one text an agent writes for a stranger's issue, so it stays short.
-    check(content.length <= 4000, 'Question too long')
+    check(content.length <= 4000 && content.split('\n').length <= 60, 'Question too long')
     const asked = marks(issueComments(issue)).filter((one) => one.kind === 'ask').length
     if (asked >= limits.questions) {
       comment(texts.manyQuestions, 'stop')
@@ -191,11 +193,16 @@ function changeTree() {
     )
     check(!protectedFile(fields[index + 1]), 'Protected file')
     for (const object of match.slice(3)) {
-      if (!/^0+$/.test(object)) text(command('git', ['cat-file', 'blob', object]))
+      if (!/^0+$/.test(object)) {
+        const content = text(command('git', ['cat-file', 'blob', object]))
+        check(!invisible.test(content), 'Invisible characters')
+      }
     }
   }
   return git('write-tree')
 }
+
+const ownScreenshot = /^shots(?:$|\/harness-(?:empty|logo)-(?:light|dark)-(?:420|1440)\.png$)/
 
 function evidence() {
   git('read-tree', '--empty')
@@ -211,6 +218,8 @@ function evidence() {
       entries += 1
       check(entries <= 200 && /^[\w-][\w.-]*$/.test(name), 'Invalid screenshot name')
       const filename = folder + '/' + name
+      // A stranger's run may only show the pictures every run makes. The others stay in its files.
+      if (community && !ownScreenshot.test(filename)) continue
       if (lstatSync(join(directory, filename)).isDirectory()) {
         visit(filename, depth + 1)
         continue
@@ -255,6 +264,9 @@ function draft() {
         ')',
     )
     .join('\n\n')
+  const approved = community
+    ? literal(text(read('issue.md', limit)).slice(0, limits.characters))
+    : ''
   const body = sections
     .map((section, index) => {
       if (index % 2) return '## ' + section
@@ -265,6 +277,7 @@ function draft() {
       if (index === 4)
         return (
           literal(section) +
+          (community ? '\n\n### The issue as it was approved\n\n' + approved : '') +
           '\n\n### Completed checks\n\n' +
           literal(report('checks.md')) +
           '\n\n### Independent review\n\n' +

@@ -38,7 +38,7 @@ export const reply = {
   unread:
     'I could not read that answer, so nothing started. Please reply with the letters you pick, for example “1 b, 2 a”.',
   changed:
-    'The text of this issue changed in the last ten minutes, so nothing started. Please read it once more, then remove the `factory` label and add it again.',
+    'The text of this issue changed shortly before the label or after it, so nothing started. Please read it once more, then remove the `factory` label and add it again.',
   restart:
     'The saved work behind this question cannot be used any more. Please add your decision to the issue text. A person on our team then removes the `factory` label and adds it again.',
 }
@@ -59,4 +59,4 @@ export const stopped = (stage, run) =>
   `The agents stopped at this step: ${stage}. A person on our team has to look at it. The reports are here: ${run}\n\nFor our team: resolve the cause, then remove the \`factory\` label and add it again.`
 
 export const communityWarning =
-  '> **From a community issue.** Read the whole diff before you check it out or run its tests. CI has not started by itself. The checks below ran in a container without network.'
+  '> **From a community issue.** Read the whole diff before you check it out, run its tests or approve its workflows, because each of these runs the proposed code. CI has not started by itself. The checks and pictures below come from the proposed code, in a container without network.'
