@@ -153,6 +153,7 @@ test('3: instruction files, manifests and tool configs are refused at any depth'
     'test/tsconfig.build.json',
     'src/oxlint.config.ts',
     'e2e/vite.config.mjs',
+    'src/.oxlintrc.json',
   ]) {
     const {result, saved} = stage(context, 'build', {claude: builds(file, 'hello')})
     assert.notEqual(result.status, 0, file)
@@ -178,7 +179,7 @@ test('3: instruction files, manifests and tool configs are refused at any depth'
         GITHUB_RUN_ID: '2',
       },
     })
-    assert.match(published.stderr, /Protected file/, file)
+    assert.match(published.stderr, /Protected file|Invalid path or mode/, file)
   }
 })
 

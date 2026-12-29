@@ -20,8 +20,9 @@ function check(valid, message) {
 }
 
 // Files that steer an agent, the package manager or a tool that later runs on the branch.
+// Hidden files are on the list because tools read configs such as .oxlintrc.json in any folder.
 export const protectedFile = (name) =>
-  /(^|\/)(claude(\.local)?\.md|agents\.md|skill\.md|package(-lock)?\.json|pnpm-(lock|workspace)\.yaml|yarn\.lock|[tj]sconfig[\w.-]*\.json|[^/]*\.config\.[^/]+)$/i.test(
+  /(^|\/)(\.[^/]*|claude(\.local)?\.md|agents\.md|skill\.md|package(-lock)?\.json|pnpm-(lock|workspace)\.yaml|yarn\.lock|[tj]sconfig[\w.-]*\.json|[^/]*\.config\.[^/]+)$/i.test(
     name,
   )
 
@@ -270,7 +271,10 @@ function publish() {
       lstatSync(directory).isDirectory(),
     'Invalid publisher environment',
   )
-  if (process.argv[2] === 'plan') return plan()
+  if (process.argv[2] === 'plan') {
+    plan()
+    return
+  }
   check(process.argv[2] === 'draft', 'Unknown operation')
   const scratch = mkdtempSync(join(tmpdir(), 'publish-'))
   try {

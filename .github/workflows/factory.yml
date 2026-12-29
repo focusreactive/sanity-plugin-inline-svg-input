@@ -115,6 +115,7 @@ jobs:
     uses: ./.github/workflows/factory-round.yml
     with:
       round: 1
+      previous: plan-${{ github.event.issue.number }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
@@ -124,13 +125,25 @@ jobs:
     uses: ./.github/workflows/factory-round.yml
     with:
       round: 2
+      previous: reviewed-1
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  third:
+    needs: second
+    if: needs.second.outputs.verdict == 'FIX'
+    uses: ./.github/workflows/factory-round.yml
+    with:
+      round: 3
+      previous: reviewed-2
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
   finish:
-    needs: [first, second]
+    needs: [first, second, third]
     if: >-
-      !cancelled() && (needs.first.outputs.verdict == 'PASS' || needs.second.outputs.verdict == 'PASS')
+      !cancelled() && (needs.first.outputs.verdict == 'PASS' || needs.second.outputs.verdict == 'PASS' ||
+      needs.third.outputs.verdict == 'PASS')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -145,14 +158,14 @@ jobs:
           node-version-file: .nvmrc
       - uses: actions/download-artifact@v4
         with:
-          name: reviewed-${{ needs.first.outputs.verdict == 'PASS' && 1 || 2 }}
+          name: reviewed-${{ needs.first.outputs.verdict == 'PASS' && 1 || needs.second.outputs.verdict == 'PASS' && 2 || 3 }}
           path: /tmp/factory
       - run: node factory/publish.mjs draft
         env:
           GH_TOKEN: ${{ github.token }}
 
   handback:
-    needs: [gate, plan, comment, first, second, finish]
+    needs: [gate, plan, comment, first, second, third, finish]
     if: >-
       !cancelled() && (failure() || needs.gate.outputs.decision == 'copy' ||
       needs.gate.outputs.decision == 'unread' ||
@@ -178,5 +191,6 @@ jobs:
             needs.comment.result == 'failure' && 'posting the plan' ||
             needs.first.result == 'failure' && 'build round 1' ||
             needs.second.result == 'failure' && 'build round 2' ||
+            needs.third.result == 'failure' && 'build round 3' ||
             needs.finish.result == 'failure' && 'publishing the draft' || '' }}
           GH_TOKEN: ${{ github.token }}

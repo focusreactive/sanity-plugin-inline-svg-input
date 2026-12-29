@@ -5,6 +5,10 @@ on:
       round:
         type: number
         required: true
+      previous:
+        description: The artifact this round starts from
+        type: string
+        required: true
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true
@@ -31,12 +35,12 @@ jobs:
           node-version-file: .nvmrc
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ inputs.round == 1 && format('plan-{0}', github.event.issue.number) || 'reviewed-1' }}
+          name: ${{ inputs.previous }}
           path: /tmp/factory
       - run: |
           npm install -g pnpm@10.8.0
           pnpm install --frozen-lockfile
-      - if: inputs.round == 2
+      - if: inputs.round > 1
         run: git apply "$FACTORY_DIR/change.patch"
       - run: npm install --global @anthropic-ai/claude-code@2.1.358
       - run: node factory/agent.mjs build

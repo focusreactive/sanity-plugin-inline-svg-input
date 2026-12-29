@@ -47,7 +47,8 @@ function run(role, data) {
   if (builder) {
     tools.push('Edit', 'Write')
     for (const folder of ['src', 'test', 'e2e']) {
-      allowed.push('Edit(./' + folder + '/**)', 'Write(./' + folder + '/**)')
+      // Edit rules cover the Write tool too.
+      allowed.push('Edit(./' + folder + '/**)')
     }
   }
   const settings = {
