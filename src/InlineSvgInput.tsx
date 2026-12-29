@@ -2,6 +2,7 @@ import {useEffect, useMemo, useRef, useState} from 'react'
 import {set, unset, type StringInputProps} from 'sanity'
 import {styled} from 'styled-components'
 
+import {formatComparison, formatSize, warningThreshold} from './fileSize'
 import {inspectSvg, readSvgFile, sanitizeSvg} from './svg'
 import {optimizeSvg, withTextColor} from './svgActions'
 
@@ -240,7 +241,7 @@ export const InlineSvgInput = ({
                 <>
                   <output>
                     {comparison.bytes < metadata.bytes
-                      ? `Original ${metadata.bytes} bytes, optimized ${comparison.bytes} bytes`
+                      ? formatComparison(metadata.bytes, comparison.bytes)
                       : 'No smaller version available.'}
                   </output>
                   {comparison.bytes < metadata.bytes && (
@@ -324,7 +325,8 @@ export const InlineSvgInput = ({
         <label htmlFor={id}>{value ? 'Replace SVG' : 'Upload SVG'}</label>
         {metadata && (
           <span>
-            {metadata.bytes} bytes{metadata.dimensions && ', ' + metadata.dimensions}
+            {formatSize(metadata.bytes)}
+            {metadata.dimensions && ', ' + metadata.dimensions}
           </span>
         )}
         {value && (
@@ -345,10 +347,10 @@ export const InlineSvgInput = ({
       </Controls>
       {!readOnly && <p id={id + '-hint'}>Drop an SVG file here or paste SVG markup.</p>}
       {error && <p role="alert">{error.message}</p>}
-      {metadata && metadata.bytes > 100 * 1024 && (
+      {metadata && metadata.bytes > warningThreshold && (
         <p>
-          Over 100 KiB. Consider optimizing this SVG because each query that includes this field
-          returns the full markup.
+          Over {formatSize(warningThreshold)}. Consider optimizing this SVG because each query that
+          includes this field returns the full markup.
         </p>
       )}
     </Container>

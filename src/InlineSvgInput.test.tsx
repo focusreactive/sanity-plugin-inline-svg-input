@@ -56,7 +56,7 @@ describe('InlineSvgInput', () => {
     const {onChange} = renderInput({value: icon, schemaType: enabled})
     fireEvent.click(screen.getByText('Optimize SVG'))
     expect((await screen.findByRole('status')).textContent).toBe(
-      `Original ${icon.length} bytes, optimized ${icon.length - 5} bytes`,
+      'Original <0.1 KB, optimized <0.1 KB (saved <0.1 KB, 14.3%)',
     )
     fireEvent.click(screen.getByText('Keep original'))
     fireEvent.click(screen.getByText('Optimize SVG'))
@@ -140,8 +140,8 @@ describe('InlineSvgInput', () => {
     expect(screen.queryByText(/each query/)).toBeNull()
     cleanup()
     renderInput({value: value.replace('a', 'é')})
-    expect(screen.getByText('102401 bytes')).toBeTruthy()
-    expect(screen.getByText(/each query/)).toBeTruthy()
+    expect(screen.getByText('102.4 KB')).toBeTruthy()
+    expect(screen.getByText(/Over 102.4 KB/)).toBeTruthy()
   })
 
   it('offers an upload button tied to the file input when the field is empty', () => {

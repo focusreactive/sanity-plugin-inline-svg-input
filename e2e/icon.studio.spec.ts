@@ -3,6 +3,8 @@ import {join} from 'node:path'
 
 import {expect, test} from '@playwright/test'
 
+import {formatComparison, formatSize} from '../src/fileSize'
+
 const compass = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <!-- Compass icon exported from the navigation toolbar -->
   <path fill="#172135" fill-rule="evenodd"
@@ -56,9 +58,6 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await button('Optimize SVG').click()
       await expect(button('Use smaller version')).toBeVisible()
       const comparison = await page.locator('output').filter({hasText: 'optimized'}).innerText()
-      expect(comparison).toContain(`Original ${Buffer.byteLength(compass)} bytes`)
-      const optimizedBytes = Number(comparison.match(/optimized (\d+) bytes/)?.[1])
-      expect(optimizedBytes).toBeLessThan(Buffer.byteLength(compass))
       await capture('size-comparison')
       await button('Keep original').click()
       await expect(button('Use smaller version')).toBeHidden()
@@ -69,10 +68,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await button('Use smaller version').click()
       await expect
         .poll(async () => Buffer.byteLength((await savedIcon()) ?? ''), {timeout: 30000})
-        .toBe(optimizedBytes)
+        .toBeLessThan(Buffer.byteLength(compass))
       const smaller = await savedIcon()
+      expect(comparison).toBe(
+        formatComparison(Buffer.byteLength(compass), Buffer.byteLength(smaller)),
+      )
       expect(smaller).toContain('#172135')
-      await expect(page.getByText(new RegExp(Buffer.byteLength(smaller) + ' bytes'))).toBeVisible()
+      await expect(page.getByText(formatSize(Buffer.byteLength(smaller)))).toBeVisible()
       await capture('size-after')
 
       await button('Dark').click()

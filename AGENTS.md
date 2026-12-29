@@ -47,6 +47,8 @@ Before calling work done, run `pnpm lint`, `pnpm test` and `pnpm build`. After a
 
 # Coding conventions
 
+- Show editors decimal KB or MB with at most one decimal place, including in warnings. Use the original UTF-8 byte counts for limits and savings. Show the optimized size and both absolute and percentage savings. Use <0.1 for tiny positive amounts.
+
 - Full descriptive names, no abbreviations.
 - Comment only the why: a browser workaround, a Studio behaviour the code depends on, a bug that could come back.
 - Styling uses styled-components and the Studio's `--card-*` CSS variables, so the input follows the Studio theme without importing Sanity UI.

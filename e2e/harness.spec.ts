@@ -100,7 +100,7 @@ test.describe('inline SVG input in the harness', () => {
       await field
         .locator('input[type="file"]')
         .setInputFiles({name: 'large.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(markup)})
-      await expect(field.getByText(Buffer.byteLength(markup) + ' bytes, 24 × 12')).toBeVisible()
+      await expect(field.getByText('102.4 KB, 24 × 12')).toBeVisible()
     }
     const warning = field.getByText(/each query/)
     await upload(limit)
