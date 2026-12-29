@@ -77,7 +77,7 @@ export function useSvgBackground(
       setState((previous) => (previous === selection ? {...selection, failed: true} : previous))
     })
     writes.set(value, pending)
-    void pending.then(() => {
+    void pending.finally(() => {
       if (writes.get(value) === pending) writes.delete(value)
     })
   }
