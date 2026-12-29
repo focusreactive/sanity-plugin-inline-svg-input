@@ -1,10 +1,11 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
-import {set, unset, type StringInputProps} from 'sanity'
+import {set, unset, useClient, type SanityClient, type StringInputProps} from 'sanity'
 import {styled} from 'styled-components'
 
 import {formatComparison, formatSize, warningThreshold} from './fileSize'
 import {inspectSvg, readSvgFile} from './svg'
 import {optimizeSvg, withTextColor} from './svgActions'
+import {backgrounds, useSvgBackground} from './svgBackground'
 import {previewDraft} from './svgDraft'
 import {SvgEditor} from './SvgEditor'
 import {backdrop, useSvgVisibility} from './svgVisibility'
@@ -166,14 +167,25 @@ const Controls = styled.div`
   }
 `
 
-export const InlineSvgInput = ({
+export function InlineSvgInput(props: StringInputProps) {
+  // The standalone preview harness has no Studio provider.
+  return Object.hasOwn(props, 'renderDefault') ? <StudioInput {...props} /> : <Input {...props} />
+}
+
+function StudioInput(props: StringInputProps) {
+  const client = useClient({apiVersion: '2025-02-19'})
+  return <Input {...props} backgroundClient={client} />
+}
+
+const Input = ({
+  backgroundClient,
   id,
   value,
   onChange,
   focused,
   readOnly,
   schemaType,
-}: StringInputProps) => {
+}: StringInputProps & {backgroundClient?: SanityClient}) => {
   const fieldOptions = schemaType.options
   const options = {
     edit: fieldOptions && 'edit' in fieldOptions && fieldOptions.edit === true,
@@ -182,7 +194,6 @@ export const InlineSvgInput = ({
     currentColor:
       fieldOptions && 'currentColor' in fieldOptions && fieldOptions.currentColor === true,
   }
-  const [background, setBackground] = useState('Studio')
   const [editing, setEditing] = useState<{
     mode: 'edit' | 'editCode'
     id: string
@@ -235,6 +246,11 @@ export const InlineSvgInput = ({
     setFix(null)
   const pending = fix && !fix.applied ? fix : null
   const displayed = pending?.markup ?? comparison?.markup ?? value
+  const {background, setBackground, failed} = useSvgBackground(
+    backgroundClient,
+    displayed,
+    readOnly,
+  )
   const visibility = useSvgVisibility(editing ? undefined : displayed, false, background)
   const {warning, sample} = visibility
   const surface = {...visibility.attributes, 'data-background': background, 'ref': visibility.host}
@@ -359,7 +375,7 @@ export const InlineSvgInput = ({
             style={{border: 0, margin: 0, minWidth: 0}}
             aria-label="Preview background"
           >
-            {['Studio', 'Light', 'Dark'].map((choice) => (
+            {backgrounds.map((choice) => (
               <button
                 key={choice}
                 type="button"
@@ -370,6 +386,10 @@ export const InlineSvgInput = ({
               </button>
             ))}
           </Controls>
+          {backgroundClient && !readOnly && !failed && (
+            <small>Background shared for this SVG. Studio restores automatic contrast.</small>
+          )}
+          {failed && <output>Could not share this background. It applies only here.</output>}
           {!comparison && warning && <p>{warning}</p>}
           {!comparison &&
             !readOnly &&
@@ -569,8 +589,8 @@ export const InlineSvgInput = ({
       {error && <p role="alert">{error.message}</p>}
       {metadata && metadata.bytes > warningThreshold && (
         <p>
-          Over {formatSize(warningThreshold)}. Consider optimizing this SVG because each query that
-          includes this field returns the full markup.
+          Consider optimizing this SVG because each query that includes this field returns the full
+          markup.
         </p>
       )}
     </Container>

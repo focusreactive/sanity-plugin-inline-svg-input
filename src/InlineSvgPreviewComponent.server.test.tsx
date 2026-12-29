@@ -8,7 +8,7 @@ import {InlineSvgPreviewComponent} from './preview'
 it('renders sanitized SVG without a browser', () => {
   const markup = renderToStaticMarkup(
     <InlineSvgPreviewComponent
-      value={fixture('hostile.svg')}
+      value={fixture('unsafe/hostile.svg')}
       className="icon"
       style={{width: 24}}
     />,
@@ -28,7 +28,7 @@ it('keeps gradients and accessible names local to each server-rendered logo', ()
   const markup = renderToStaticMarkup(
     <>
       <InlineSvgPreviewComponent value={logo} />
-      <InlineSvgPreviewComponent value={logo} />
+      <InlineSvgPreviewComponent value={fixture('sunset.svg')} />
     </>,
   )
   const logos = markup.match(/<svg[\s\S]*?<\/svg>/g) ?? []

@@ -91,7 +91,7 @@ describe('shared SVGs', () => {
 
   it('sanitizes the shared thumbnail', () => {
     const [, asset] = sharedTypes()
-    const preview = asset.preview.prepare({title: 'Logo', artwork: fixture('hostile.svg')})
+    const preview = asset.preview.prepare({title: 'Logo', artwork: fixture('unsafe/hostile.svg')})
     expect(preview.title).toBe('Logo')
     const {container} = render(preview.media)
     const markup = container.firstElementChild?.shadowRoot?.innerHTML

@@ -37,7 +37,7 @@ test.describe('inline SVG input in the harness', () => {
     ).toHaveCount(0)
     await expect(page.getByTestId('stored-value')).toHaveJSProperty(
       'textContent',
-      readFileSync(fixturePath('hostile.svg'), 'utf8'),
+      readFileSync(fixturePath('unsafe/hostile.svg'), 'utf8'),
     )
   })
 
@@ -47,7 +47,7 @@ test.describe('inline SVG input in the harness', () => {
     await page.goto('/?value=logo')
     const field = page.getByTestId('field')
     const input = field.locator('input[type="file"]')
-    const markup = '  ' + readFileSync(fixturePath('hostile.svg'), 'utf8') + '\n'
+    const markup = '  ' + readFileSync(fixturePath('unsafe/hostile.svg'), 'utf8') + '\n'
     await input.focus()
     await input.evaluate((element, text) => {
       const clipboardData = new DataTransfer()
@@ -77,7 +77,7 @@ test.describe('inline SVG input in the harness', () => {
       'textContent',
       readFileSync(fixturePath('logo.svg'), 'utf8'),
     )
-    const markup = '<svg width="32" height="16"><rect width="32" height="16"/></svg>'
+    const markup = readFileSync(fixturePath('plain.svg'), 'utf8')
     const dataTransfer = await page.evaluateHandle((text) => {
       const transfer = new DataTransfer()
       transfer.items.add(new File([text], 'drawing.svg', {type: 'image/svg+xml'}))
@@ -140,7 +140,7 @@ test.describe('inline SVG input in the harness', () => {
   test('a hostile SVG runs no script in the Studio, but is stored as uploaded', async ({page}) => {
     await page.goto('/')
     const field = page.getByTestId('field')
-    await field.locator('input[type="file"]').setInputFiles(fixturePath('hostile.svg'))
+    await field.locator('input[type="file"]').setInputFiles(fixturePath('unsafe/hostile.svg'))
     await expect(field.locator('svg circle')).toBeVisible()
     await field.locator('svg circle').click({force: true})
     await field.locator('svg rect').click({force: true})

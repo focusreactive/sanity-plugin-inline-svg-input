@@ -122,7 +122,7 @@ describe('InlineSvgInput', () => {
     const markup = '  <svg/>\n'
     fireEvent.paste(input, {clipboardData: {getData: () => markup}})
     expect(onChange).toHaveBeenCalledWith(set(markup))
-    const drawing = fixture('hostile.svg')
+    const drawing = fixture('unsafe/hostile.svg')
     fireEvent.drop(input, {dataTransfer: {files: [new File([drawing], 'drawing.svg')]}})
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(set(drawing)))
   })
@@ -143,7 +143,7 @@ describe('InlineSvgInput', () => {
     cleanup()
     renderInput({value: value.replace('a', 'é')})
     expect(screen.getByText('102.4 KB')).toBeTruthy()
-    expect(screen.getByText(/Over 102.4 KB/)).toBeTruthy()
+    expect(screen.getByText(/Consider optimizing/)).toBeTruthy()
   })
 
   it('offers an upload button tied to the file input when the field is empty', () => {
@@ -177,7 +177,7 @@ describe('InlineSvgInput', () => {
   })
 
   it('renders the stored value sanitized, never the raw markup', () => {
-    const {container} = renderInput({value: fixture('hostile.svg')})
+    const {container} = renderInput({value: fixture('unsafe/hostile.svg')})
     expect(container.querySelector('svg circle')).not.toBeNull()
     expect(container.querySelector('script, foreignObject, iframe')).toBeNull()
     expect(container.innerHTML).not.toMatch(/javascript:|\sonload=|\sonclick=/i)

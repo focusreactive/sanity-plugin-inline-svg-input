@@ -77,9 +77,13 @@ export default defineConfig({
 }
 ```
 
-Choose a file, drop it on the field or focus the field and paste SVG markup. Invalid replacements leave the previous value intact. The preview shows the UTF-8 size and dimensions when available (falling back to the viewBox). Above 100 KiB the field suggests optimization because every query that selects the field carries the full text. Existing strings need no migration.
+Choose a file, drop it on the field or focus the field and paste SVG markup. Invalid replacements leave the previous value intact. The preview shows the UTF-8 size and dimensions when available (falling back to the viewBox). Above 102.4 KB the field suggests optimization because every query that selects the field carries the full text. Existing strings need no migration.
 
 ### Check an icon against different backgrounds
+
+Studio shares the large preview and sample background across users and computers in the same dataset. Reopen the field to see another editor's choice. Even a whitespace change creates a different SVG for this setting. Read-only fields load the shared choice and keep changes local until you leave the field.
+
+Choosing **Light** or **Dark** immediately saves one private document per exact SVG with type `inlineSvgBackground` and ID `inlineSvgBackground.<SHA-256 of the SVG text>`. **Studio** deletes that preference and restores automatic contrast. The setting survives removing the SVG. Roles need read, create, update and delete access to these documents for full sharing. If saving fails, the preview still changes locally. The SVG string, content document and published page stay unchanged.
 
 Studio checks the visible edges of the drawing against the current background and adds contrast where needed. Choose **Light** or **Dark** to override it, or **Studio** to switch back. Thumbnails can enlarge sparse drawings and thicken fine lines. Check the 16, 24 and 32 px samples under the large preview to judge the original at those widths. Site styles may differ.
 

@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SVG test library</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        color-scheme: light dark;
+        background: Canvas;
+        color: CanvasText;
+        font:
+          16px/1.45 'Google Sans Flex',
+          'Google Sans',
+          system-ui,
+          sans-serif;
+        max-width: 1120px;
+        padding: 3vw;
+        margin: auto;
+      }
+      h1,
+      h2 {
+        letter-spacing: -0.03em;
+        margin: 0;
+      }
+      p {
+        margin: 0.5rem 0 1.5rem;
+      }
+      section {
+        margin-bottom: 2rem;
+      }
+      article {
+        display: grid;
+        grid-template-columns: 144px 2fr 3fr 125px;
+        align-items: center;
+        gap: 20px;
+        border-bottom: 1px solid #89939d55;
+        padding: 9px 0;
+      }
+      div {
+        display: flex;
+        align-items: center;
+      }
+      img {
+        background: white;
+        width: 72px;
+        height: 60px;
+        padding: 6px;
+        object-fit: contain;
+      }
+      img + img {
+        background: #161c27;
+      }
+      a {
+        color: light-dark(#095f75, #75dbed);
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      small {
+        text-align: right;
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+      }
+      aside {
+        padding: 12px;
+        background: #ffefcd;
+        color: #722b04;
+      }
+      @media (max-width: 800px) {
+        article {
+          grid-template-columns: 120px 1fr;
+          gap: 3px 14px;
+          font-size: 14px;
+        }
+        div {
+          grid-row: 1/4;
+        }
+        img {
+          width: 60px;
+        }
+        small {
+          text-align: left;
+        }
+        b {
+          overflow-wrap: anywhere;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>SVG test library</h1>
+    <p>
+      Drag a file from the fixtures folder into Studio, or click its name to save a copy.<br />
+      Each pair shows the source on white and navy. Standalone images use black for currentColor.<br />
+      All files are original drawings from this repository under the
+      <a href="../../LICENSE">MIT licence</a>.
+    </p>
+    <section>
+      <h2>Colour and shape</h2>
+      <article>
+        <div><img src="logo.svg" alt="Light" /><img src="logo.svg" alt="Dark" /></div>
+        <a download href="logo.svg">logo.svg</a><span>Gradient and accessible title</span
+        ><small>0.5 KB</small>
+      </article>
+      <article>
+        <div><img src="sunset.svg" alt="Light" /><img src="sunset.svg" alt="Dark" /></div>
+        <a download href="sunset.svg">sunset.svg</a
+        ><span>Same gradient and title IDs as logo.svg</span><small>0.4 KB</small>
+      </article>
+      <article>
+        <div><img src="arrow.svg" alt="Light" /><img src="arrow.svg" alt="Dark" /></div>
+        <a download href="arrow.svg">arrow.svg</a><span>Right arrow with an offset viewBox</span
+        ><small>0.1 KB</small>
+      </article>
+      <article>
+        <div><img src="sail.svg" alt="Light" /><img src="sail.svg" alt="Dark" /></div>
+        <a download href="sail.svg">sail.svg</a><span>Three solid colours</span
+        ><small>0.2 KB</small>
+      </article>
+      <article>
+        <div>
+          <img src="currentcolor-icon.svg" alt="Light" /><img
+            src="currentcolor-icon.svg"
+            alt="Dark"
+          />
+        </div>
+        <a download href="currentcolor-icon.svg">currentcolor-icon.svg</a
+        ><span>Star outlined in currentColor</span><small>0.2 KB</small>
+      </article>
+      <article>
+        <div><img src="stroke.svg" alt="Light" /><img src="stroke.svg" alt="Dark" /></div>
+        <a download href="stroke.svg">stroke.svg</a><span>Rounded joins on an open path</span
+        ><small>0.2 KB</small>
+      </article>
+      <article>
+        <div><img src="plain.svg" alt="Light" /><img src="plain.svg" alt="Dark" /></div>
+        <a download href="plain.svg">plain.svg</a><span>Solid fill with fixed dimensions</span
+        ><small>0.1 KB</small>
+      </article>
+      <article>
+        <div><img src="wordmark.svg" alt="Light" /><img src="wordmark.svg" alt="Dark" /></div>
+        <a download href="wordmark.svg">wordmark.svg</a><span>Wide artwork</span
+        ><small>0.3 KB</small>
+      </article>
+      <article>
+        <div><img src="text.svg" alt="Light" /><img src="text.svg" alt="Dark" /></div>
+        <a download href="text.svg">text.svg</a><span>UTF-8 text with explicit dimensions</span
+        ><small>0.2 KB</small>
+      </article>
+    </section>
+    <section>
+      <h2>Effects and motion</h2>
+      <article>
+        <div><img src="harbour.svg" alt="Light" /><img src="harbour.svg" alt="Dark" /></div>
+        <a download href="harbour.svg">harbour.svg</a
+        ><span>Lighthouse with layered waves and rays</span><small>1 KB</small>
+      </article>
+      <article>
+        <div><img src="moon.svg" alt="Light" /><img src="moon.svg" alt="Dark" /></div>
+        <a download href="moon.svg">moon.svg</a><span>Mask cuts out a crescent</span
+        ><small>0.2 KB</small>
+      </article>
+      <article>
+        <div><img src="clip.svg" alt="Light" /><img src="clip.svg" alt="Dark" /></div>
+        <a download href="clip.svg">clip.svg</a><span>Circular crop of layered hills</span
+        ><small>0.3 KB</small>
+      </article>
+      <article>
+        <div><img src="blur.svg" alt="Light" /><img src="blur.svg" alt="Dark" /></div>
+        <a download href="blur.svg">blur.svg</a><span>Gaussian blur on a disc</span
+        ><small>0.2 KB</small>
+      </article>
+      <article>
+        <div><img src="pattern.svg" alt="Light" /><img src="pattern.svg" alt="Dark" /></div>
+        <a download href="pattern.svg">pattern.svg</a><span>Repeating dot pattern</span
+        ><small>0.2 KB</small>
+      </article>
+      <article>
+        <div><img src="symbols.svg" alt="Light" /><img src="symbols.svg" alt="Dark" /></div>
+        <a download href="symbols.svg">symbols.svg</a><span>Two sizes of one symbol</span
+        ><small>0.3 KB</small>
+      </article>
+      <article>
+        <div><img src="picture.svg" alt="Light" /><img src="picture.svg" alt="Dark" /></div>
+        <a download href="picture.svg">picture.svg</a><span>Embedded PNG colour grid</span
+        ><small>0.8 KB</small>
+      </article>
+      <article>
+        <div><img src="pulse.svg" alt="Light" /><img src="pulse.svg" alt="Dark" /></div>
+        <a download href="pulse.svg">pulse.svg</a><span>CSS opacity animation</span
+        ><small>0.2 KB</small>
+      </article>
+      <article>
+        <div><img src="bounce.svg" alt="Light" /><img src="bounce.svg" alt="Dark" /></div>
+        <a download href="bounce.svg">bounce.svg</a><span>SMIL vertical motion</span
+        ><small>0.2 KB</small>
+      </article>
+    </section>
+    <section>
+      <h2>Scale and spacing</h2>
+      <article>
+        <div><img src="small-icon.svg" alt="Light" /><img src="small-icon.svg" alt="Dark" /></div>
+        <a download href="small-icon.svg">small-icon.svg</a><span>16 px circle with a viewBox</span
+        ><small>0.2 KB</small>
+      </article>
+      <article>
+        <div>
+          <img src="missing-viewbox.svg" alt="Light" /><img src="missing-viewbox.svg" alt="Dark" />
+        </div>
+        <a download href="missing-viewbox.svg">missing-viewbox.svg</a
+        ><span>16 px circle without a viewBox</span><small>0.1 KB</small>
+      </article>
+      <article>
+        <div><img src="fine-lines.svg" alt="Light" /><img src="fine-lines.svg" alt="Dark" /></div>
+        <a download href="fine-lines.svg">fine-lines.svg</a><span>Thin diagonal strokes</span
+        ><small>0.2 KB</small>
+      </article>
+      <article>
+        <div><img src="empty-space.svg" alt="Light" /><img src="empty-space.svg" alt="Dark" /></div>
+        <a download href="empty-space.svg">empty-space.svg</a
+        ><span>Small dot on a large canvas</span><small>0.1 KB</small>
+      </article>
+      <article>
+        <div><img src="tiny-circle.svg" alt="Light" /><img src="tiny-circle.svg" alt="Dark" /></div>
+        <a download href="tiny-circle.svg">tiny-circle.svg</a
+        ><span>Tiny circle with default fill</span><small>0.1 KB</small>
+      </article>
+      <article>
+        <div><img src="tiny-path.svg" alt="Light" /><img src="tiny-path.svg" alt="Dark" /></div>
+        <a download href="tiny-path.svg">tiny-path.svg</a><span>Tiny square path</span
+        ><small>0.1 KB</small>
+      </article>
+      <article>
+        <div><img src="tiny-pair.svg" alt="Light" /><img src="tiny-pair.svg" alt="Dark" /></div>
+        <a download href="tiny-pair.svg">tiny-pair.svg</a><span>Two tiny paths</span
+        ><small>0.2 KB</small>
+      </article>
+      <article>
+        <div>
+          <img src="tiny-dimensions.svg" alt="Light" /><img src="tiny-dimensions.svg" alt="Dark" />
+        </div>
+        <a download href="tiny-dimensions.svg">tiny-dimensions.svg</a
+        ><span>Explicit 1000 px canvas</span><small>0.1 KB</small>
+      </article>
+      <article>
+        <div>
+          <img src="unscaled-stroke.svg" alt="Light" /><img src="unscaled-stroke.svg" alt="Dark" />
+        </div>
+        <a download href="unscaled-stroke.svg">unscaled-stroke.svg</a
+        ><span>Stroke without a viewBox</span><small>0.1 KB</small>
+      </article>
+      <article>
+        <div>
+          <img src="unscaled-style.svg" alt="Light" /><img src="unscaled-style.svg" alt="Dark" />
+        </div>
+        <a download href="unscaled-style.svg">unscaled-style.svg</a
+        ><span>CSS class without a viewBox</span><small>0.1 KB</small>
+      </article>
+    </section>
+    <section>
+      <h2>White artwork</h2>
+      <article>
+        <div><img src="white-card.svg" alt="Light" /><img src="white-card.svg" alt="Dark" /></div>
+        <a download href="white-card.svg">white-card.svg</a><span>Dark shape on white</span
+        ><small>0.2 KB</small>
+      </article>
+      <article>
+        <div><img src="white-fill.svg" alt="Light" /><img src="white-fill.svg" alt="Dark" /></div>
+        <a download href="white-fill.svg">white-fill.svg</a><span>White fill attribute</span
+        ><small>0.1 KB</small>
+      </article>
+      <article>
+        <div>
+          <img src="white-lettering.svg" alt="Light" /><img src="white-lettering.svg" alt="Dark" />
+        </div>
+        <a download href="white-lettering.svg">white-lettering.svg</a
+        ><span>White text beside colour</span><small>0.2 KB</small>
+      </article>
+      <article>
+        <div><img src="white-logo.svg" alt="Light" /><img src="white-logo.svg" alt="Dark" /></div>
+        <a download href="white-logo.svg">white-logo.svg</a><span>White circle on transparency</span
+        ><small>0.1 KB</small>
+      </article>
+      <article>
+        <div>
+          <img src="white-style-attribute.svg" alt="Light" /><img
+            src="white-style-attribute.svg"
+            alt="Dark"
+          />
+        </div>
+        <a download href="white-style-attribute.svg">white-style-attribute.svg</a
+        ><span>White inline style</span><small>0.1 KB</small>
+      </article>
+      <article>
+        <div>
+          <img src="white-style-block.svg" alt="Light" /><img
+            src="white-style-block.svg"
+            alt="Dark"
+          />
+        </div>
+        <a download href="white-style-block.svg">white-style-block.svg</a
+        ><span>White CSS class</span><small>0.1 KB</small>
+      </article>
+      <article>
+        <div><img src="white-use.svg" alt="Light" /><img src="white-use.svg" alt="Dark" /></div>
+        <a download href="white-use.svg">white-use.svg</a><span>White reused path</span
+        ><small>0.1 KB</small>
+      </article>
+    </section>
+    <section>
+      <h2>Large files</h2>
+      <article>
+        <div><img src="near-limit.svg" alt="Light" /><img src="near-limit.svg" alt="Dark" /></div>
+        <a download href="near-limit.svg">near-limit.svg</a><span>Dense wave paths near 1 MB</span
+        ><small>992.2 KB</small>
+      </article>
+      <article>
+        <div><img src="oversized.svg" alt="Light" /><img src="oversized.svg" alt="Dark" /></div>
+        <a download href="oversized.svg">oversized.svg</a><span>Dense wave paths above 2 MB</span
+        ><small>2.3 MB</small>
+      </article>
+    </section>
+    <section>
+      <h2>Unsafe files</h2>
+      <aside>
+        <strong>Isolated tests only.</strong> Never open these files directly or upload them to a
+        live dataset. Previews and downloads are disabled.
+      </aside>
+      <article>
+        <div>Unsafe</div>
+        <b>unsafe/hostile.svg</b><span>Script, handlers and JavaScript link</span
+        ><small>0.5 KB</small>
+      </article>
+      <article>
+        <div>Unsafe</div>
+        <b>unsafe/script.svg</b><span>Script element</span><small>0.2 KB</small>
+      </article>
+      <article>
+        <div>Unsafe</div>
+        <b>unsafe/handler.svg</b><span>Load event handler</span><small>0.2 KB</small>
+      </article>
+      <article>
+        <div>Unsafe</div>
+        <b>unsafe/external.svg</b><span>External image link</span><small>0.2 KB</small>
+      </article>
+    </section>
+  </body>
+</html>

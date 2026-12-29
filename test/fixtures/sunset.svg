@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-labelledby="logo-title">
+  <title id="logo-title">Sunset</title><defs><linearGradient id="logo-gradient" x2="0" y2="1"><stop stop-color="#ffbe47"/><stop offset="1" stop-color="#da2758"/></linearGradient></defs><path fill="url(#logo-gradient)" d="M5 70a45 45 0 0 1 90 0ZM15 76h70v6H15zm15 12h40v4H30z"/>
+</svg>

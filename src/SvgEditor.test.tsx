@@ -132,10 +132,10 @@ it('blocks invalid and unsafe drafts and cancels without a patch', () => {
   for (const markup of [
     '<svg>',
     '<html/>',
-    '<svg onload="alert(1)"/>',
-    '<svg><script/></svg>',
+    fixture('unsafe/handler.svg'),
+    fixture('unsafe/script.svg'),
     '<svg><style>body{display:none}</style></svg>',
-    '<svg><image href="https://example.org"/></svg>',
+    fixture('unsafe/external.svg'),
   ]) {
     change('SVG code', markup)
     expect(screen.getByRole('alert')).toBeTruthy()
