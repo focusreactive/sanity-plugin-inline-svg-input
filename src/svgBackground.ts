@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 import type {SanityClient as Client} from 'sanity'
 
-export const backgrounds = ['Studio', 'Light', 'Dark'] as const
+export const backgrounds = ['Auto', 'Light', 'Dark'] as const
 type Background = (typeof backgrounds)[number]
 
 async function identifier(value: string) {
@@ -26,14 +26,24 @@ export function useSvgBackground(
     readOnly: boolean
     background: Background
     failed?: boolean
-  }>({client, value, readOnly, background: 'Studio'})
+    editedValue?: string
+    localChoice?: boolean
+  }>({client, value, readOnly, background: 'Auto'})
   const revision = useRef(0)
 
   if (state.value !== value || state.client !== client || state.readOnly !== readOnly) {
-    setState({client, value, readOnly, background: 'Studio'})
+    const inherited = value && state.editedValue === value && client === state.client && !readOnly
+    setState({
+      client,
+      value,
+      readOnly,
+      background: inherited ? state.background : 'Auto',
+      localChoice: Boolean(inherited),
+      failed: inherited ? state.failed : false,
+    })
   }
   useEffect(() => {
-    if (!client || !value) return undefined
+    if (!client || !value || state.localChoice) return undefined
     let active = true
     const current = revision.current
     const load = async () => {
@@ -54,18 +64,28 @@ export function useSvgBackground(
     return () => {
       active = false
     }
-  }, [client, value, readOnly])
+  }, [client, value, readOnly, state.localChoice])
 
   function setBackground(background: Background) {
     if (background === state.background && !state.failed) return
     revision.current += 1
-    const selection = {client, value, readOnly, background}
+    const selection = {client, value, readOnly, background, localChoice: true}
     setState(selection)
-    if (!client || !value || readOnly) return
+    persist(value, background)
+  }
+
+  function carryBackground(editedValue: string) {
+    if (editedValue === value || state.background === 'Auto' || readOnly) return
+    setState({...state, editedValue, failed: false})
+    persist(editedValue, state.background)
+  }
+
+  function persist(target: string | undefined, background: Background) {
+    if (!client || !target || readOnly) return
     // Serialize rapid choices so a slow write cannot undo a later reset.
     const save = async () => {
-      const id = await identifier(value)
-      if (background === 'Studio') await client.delete(id)
+      const id = await identifier(target)
+      if (background === 'Auto') await client.delete(id)
       else
         await client.createOrReplace({
           _id: id,
@@ -73,13 +93,18 @@ export function useSvgBackground(
           background,
         })
     }
-    const pending = (writes.get(value) ?? Promise.resolve()).then(save).catch(() => {
-      setState((previous) => (previous === selection ? {...selection, failed: true} : previous))
+    const pending = (writes.get(target) ?? Promise.resolve()).then(save).catch(() => {
+      setState((previous) =>
+        (previous.value === target || previous.editedValue === target) &&
+        previous.background === background
+          ? {...previous, failed: true}
+          : previous,
+      )
     })
-    writes.set(value, pending)
+    writes.set(target, pending)
     void pending.finally(() => {
-      if (writes.get(value) === pending) writes.delete(value)
+      if (writes.get(target) === pending) writes.delete(target)
     })
   }
-  return {background: state.background, setBackground, failed: state.failed}
+  return {background: state.background, setBackground, carryBackground, failed: state.failed}
 }

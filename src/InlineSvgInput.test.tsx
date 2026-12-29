@@ -40,7 +40,7 @@ describe('InlineSvgInput', () => {
     'switches backgrounds without enabling edits or patching the value',
     (props) => {
       const {container, onChange} = renderInput({value: icon, ...props})
-      for (const choice of ['Dark', 'Light', 'Studio']) {
+      for (const choice of ['Dark', 'Light', 'Auto']) {
         const button = screen.getByText(choice)
         fireEvent.click(button)
         expect(button.getAttribute('aria-pressed')).toBe('true')

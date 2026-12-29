@@ -246,7 +246,11 @@ const Input = ({
     setFix(null)
   const pending = fix && !fix.applied ? fix : null
   const displayed = pending?.markup ?? comparison?.markup ?? value
-  const {background, setBackground, failed} = useSvgBackground(backgroundClient, value, readOnly)
+  const {background, setBackground, carryBackground, failed} = useSvgBackground(
+    backgroundClient,
+    value,
+    readOnly,
+  )
   const visibility = useSvgVisibility(editing ? undefined : displayed, false, background)
   const {warning, sample} = visibility
   const surface = {...visibility.attributes, 'data-background': background, 'ref': visibility.host}
@@ -270,7 +274,7 @@ const Input = ({
     revision.current++
   }, [id, value, readOnly, options?.optimize])
 
-  const applyMarkup = (markup: string) => {
+  const applyMarkup = (markup: string, source: 'edit' | 'replacement') => {
     setComparison(null)
     setFix(null)
     if (!inspectSvg(markup)) {
@@ -282,6 +286,7 @@ const Input = ({
       return
     }
     setError(null)
+    if (source === 'edit') carryBackground(markup)
     onChange(set(markup))
   }
 
@@ -298,7 +303,7 @@ const Input = ({
       return
     }
     if (request === revision.current && inputRef.current && !inputRef.current.disabled) {
-      applyMarkup(markup)
+      applyMarkup(markup, 'replacement')
     }
   }
 
@@ -313,7 +318,7 @@ const Input = ({
           cancel={closeEditor}
           apply={(markup) => {
             closeEditor()
-            applyMarkup(markup)
+            applyMarkup(markup, 'edit')
           }}
         />
       )
@@ -339,7 +344,7 @@ const Input = ({
         event.preventDefault()
         event.stopPropagation()
         revision.current++
-        applyMarkup(event.clipboardData.getData('text/plain'))
+        applyMarkup(event.clipboardData.getData('text/plain'), 'replacement')
       }}
     >
       {value && (
@@ -382,9 +387,7 @@ const Input = ({
               </button>
             ))}
           </Controls>
-          {backgroundClient && !readOnly && !failed && (
-            <small>Background shared for this SVG. Studio restores automatic contrast.</small>
-          )}
+          {backgroundClient && !readOnly && !failed && <p>Shared for this SVG.</p>}
           {failed && <output>Could not share this background. It applies only here.</output>}
           {!comparison && warning && <p>{warning}</p>}
           {!comparison &&
@@ -397,7 +400,7 @@ const Input = ({
                   type="button"
                   onClick={() => {
                     revision.current++
-                    applyMarkup(pending.markup)
+                    applyMarkup(pending.markup, 'edit')
                     setFix({...pending, applied: true})
                   }}
                 >
@@ -413,7 +416,7 @@ const Input = ({
                   type="button"
                   onClick={() => {
                     revision.current++
-                    applyMarkup(fix.original)
+                    applyMarkup(fix.original, 'edit')
                   }}
                 >
                   Restore original
@@ -454,7 +457,7 @@ const Input = ({
                         type="button"
                         onClick={() => {
                           revision.current++
-                          applyMarkup(comparison.markup)
+                          applyMarkup(comparison.markup, 'edit')
                         }}
                       >
                         Use smaller version
@@ -528,7 +531,7 @@ const Input = ({
                         type="button"
                         onClick={() => {
                           revision.current++
-                          applyMarkup(textColor)
+                          applyMarkup(textColor, 'edit')
                         }}
                       >
                         Use text color

@@ -230,7 +230,7 @@ async function measure(input: Source, appearance: Theme, thumbnail: boolean) {
 export function useSvgVisibility(
   value: string | undefined,
   thumbnail = false,
-  background = 'Studio',
+  background = 'Auto',
 ) {
   const host = useRef<HTMLDivElement>(null)
   const input = useMemo(

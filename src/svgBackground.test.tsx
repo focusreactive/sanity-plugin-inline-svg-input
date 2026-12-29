@@ -5,6 +5,7 @@ import type {StringInputProps} from 'sanity'
 import {afterEach, expect, it, vi} from 'vitest'
 
 import {InlineSvgInput} from './InlineSvgInput'
+vi.mock('./sameAppearance', () => ({sameAppearance: async () => true}))
 
 const client = vi.hoisted(() => ({getDocument: vi.fn(), createOrReplace: vi.fn(), delete: vi.fn()}))
 vi.mock('sanity', async (importOriginal) => ({
@@ -13,6 +14,7 @@ vi.mock('sanity', async (importOriginal) => ({
 }))
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.resetAllMocks()
   vi.unstubAllGlobals()
 })
@@ -34,7 +36,7 @@ function field(readOnly = false) {
 function select(label: string) {
   fireEvent.click(screen.getByText(label))
 }
-it('shares only a digest and choice and removes the preference on Studio', async () => {
+it('shares only a digest and choice and removes the preference on Auto', async () => {
   const first = field()
   select('Dark')
   await waitFor(() =>
@@ -50,7 +52,7 @@ it('shares only a digest and choice and removes the preference on Studio', async
   const second = field()
   await screen.findByRole('button', {name: 'Dark', pressed: true})
   expect(client.getDocument).toHaveBeenCalledWith(identifier)
-  select('Studio')
+  select('Auto')
   await waitFor(() => expect(client.delete).toHaveBeenCalledWith(identifier))
   expect(second.onChange).not.toHaveBeenCalled()
 })
@@ -60,7 +62,7 @@ it('reads the shared choice but keeps read-only changes local', async () => {
   await screen.findByRole('button', {name: 'Light', pressed: true})
   select('Dark')
   expect(screen.getByRole('button', {name: 'Dark', pressed: true})).toBeTruthy()
-  select('Studio')
+  select('Auto')
   expect(client.createOrReplace).not.toHaveBeenCalled()
   expect(client.delete).not.toHaveBeenCalled()
 })
@@ -81,7 +83,7 @@ it('keeps a newer selection when a read finishes late and resets on changed text
     renderDefault: vi.fn(),
   } as unknown as StringInputProps
   view.rerender(<InlineSvgInput {...props} />)
-  expect(screen.getByRole('button', {name: 'Studio', pressed: true})).toBeTruthy()
+  expect(screen.getByRole('button', {name: 'Auto', pressed: true})).toBeTruthy()
   await waitFor(() => expect(client.getDocument).toHaveBeenCalledTimes(2))
   expect(client.getDocument.mock.calls[1][0]).not.toBe(identifier)
 })
@@ -108,8 +110,120 @@ it('does not erase a choice while loading Studio defaults', async () => {
   const pending = Promise.withResolvers<{background: string}>()
   client.getDocument.mockReturnValue(pending.promise)
   field()
-  select('Studio')
+  select('Auto')
   pending.resolve({background: 'Dark'})
   await screen.findByRole('button', {name: 'Dark', pressed: true})
   expect(client.delete).not.toHaveBeenCalled()
+})
+
+it.each([
+  'Optimize SVG',
+  'Edit code',
+  'Color 1',
+  'Title',
+  'Trim empty space',
+  'Add viewBox',
+  'Use text color',
+])('copies Dark only to the result of %s', async (action) => {
+  vi.stubGlobal('crypto', webcrypto)
+  const original =
+    '<svg viewBox="0 0 20 20"><!-- an editable circle with a long descriptive comment for optimization -->   <circle fill="#112233" cx="10" cy="10" r="3"/>   </svg>'
+  const onChange = vi.fn()
+  const props = {
+    value: original,
+    onChange,
+    schemaType: {options: {edit: true, editCode: true, optimize: true, currentColor: true}},
+    renderDefault: vi.fn(),
+  } as unknown as StringInputProps
+  if (action === 'Trim empty space' || action === 'Add viewBox') {
+    const visibility = await import('./svgVisibility')
+    const useVisibility = visibility.useSvgVisibility
+    vi.spyOn(visibility, 'useSvgVisibility').mockImplementation((...args) => {
+      const result = useVisibility(...args)
+      if (!('image' in result) || !result.sample) return result
+      return {
+        ...result,
+        action,
+        repair: original.replace('20 20', '15 15'),
+      }
+    })
+  }
+  const view = render(<InlineSvgInput {...props} />)
+  select('Dark')
+  if (action === 'Optimize SVG') {
+    select(action)
+    fireEvent.click(await screen.findByText('Use smaller version'))
+  } else if (action === 'Use text color') select(action)
+  else if (action === 'Trim empty space' || action === 'Add viewBox') {
+    select(action)
+    select('Apply fix')
+  } else {
+    select(action === 'Edit code' ? action : 'Edit SVG')
+    fireEvent.change(screen.getByLabelText(action === 'Edit code' ? 'SVG code' : action), {
+      target: {value: action === 'Edit code' ? value : action === 'Title' ? 'Sun' : '#abcdef'},
+    })
+    select('Apply')
+  }
+  expect(onChange).toHaveBeenCalledOnce()
+  const next = onChange.mock.calls[0][0].value
+  expect(next).not.toBe(original)
+  view.rerender(<InlineSvgInput {...props} value={next} />)
+  expect(screen.getByText('Dark').getAttribute('aria-pressed')).toBe('true')
+  await waitFor(() =>
+    expect(client.createOrReplace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        _id: 'inlineSvgBackground.' + createHash('sha256').update(next).digest('hex'),
+        background: 'Dark',
+      }),
+    ),
+  )
+  expect(client.delete).not.toHaveBeenCalled()
+})
+
+it.each(['upload', 'paste', 'drop'])('loads the replacement background on %s', async (source) => {
+  const view = field()
+  select('Dark')
+  await waitFor(() => expect(client.createOrReplace).toHaveBeenCalledOnce())
+  const replacement = '<svg><rect width="8" height="8"/></svg>'
+  const input = view.container.querySelector('input')!
+  const files = [new File([replacement], 'square.svg', {type: 'image/svg+xml'})]
+  if (source === 'paste') fireEvent.paste(input, {clipboardData: {getData: () => replacement}})
+  else if (source === 'drop') fireEvent.drop(input, {dataTransfer: {files}})
+  else fireEvent.change(input, {target: {files}})
+  await waitFor(() => expect(view.onChange).toHaveBeenCalledOnce())
+  client.getDocument.mockResolvedValue({background: 'Light'})
+  const props = {
+    value: replacement,
+    schemaType: {},
+    renderDefault: vi.fn(),
+  } as unknown as StringInputProps
+  view.rerender(<InlineSvgInput {...props} />)
+  await screen.findByRole('button', {name: 'Light', pressed: true})
+  expect(client.createOrReplace).toHaveBeenCalledOnce()
+  expect(client.delete).not.toHaveBeenCalled()
+})
+it('preserves the inherited choice locally if writing over an existing preference fails', async () => {
+  vi.stubGlobal('crypto', webcrypto)
+  client.getDocument
+    .mockResolvedValueOnce({background: 'Dark'})
+    .mockResolvedValue({background: 'Light'})
+  client.createOrReplace.mockRejectedValue(new Error('denied'))
+  const onChange = vi.fn()
+  const props = {
+    value,
+    onChange,
+    schemaType: {options: {editCode: true}},
+    renderDefault: vi.fn(),
+  } as unknown as StringInputProps
+  const view = render(<InlineSvgInput {...props} />)
+  await screen.findByRole('button', {name: 'Dark', pressed: true})
+  select('Edit code')
+  fireEvent.change(screen.getByLabelText('SVG code'), {
+    target: {value: '<svg><circle r="3"/></svg>'},
+  })
+  select('Apply')
+  view.rerender(<InlineSvgInput {...props} value={onChange.mock.calls[0][0].value} />)
+  await screen.findByText(/Could not share/)
+  expect(client.getDocument).toHaveBeenCalledOnce()
+  expect(screen.getByText('Dark').getAttribute('aria-pressed')).toBe('true')
 })

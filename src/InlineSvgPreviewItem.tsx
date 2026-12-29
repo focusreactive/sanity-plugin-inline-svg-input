@@ -58,6 +58,30 @@ const TextContainer = styled.div`
   overflow: hidden;
 `
 
+export function SvgThumbnail({icon}: {icon: string}) {
+  const thumbnail = useSvgVisibility(icon || undefined, true)
+  useLayoutEffect(() => {
+    prepareThumbnail(thumbnail.host.current)
+  })
+  return (
+    <Icon
+      ref={thumbnail.host}
+      {...thumbnail.attributes}
+      data-svg-thumbnail=""
+      style={{backgroundColor: thumbnail.contrast ? backdrop[thumbnail.contrast] : undefined}}
+    >
+      {thumbnail.image ? (
+        <img alt="" src={thumbnail.image} style={{width: '100%', height: '100%'}} />
+      ) : (
+        <InlineSvgPreviewComponent
+          style={{width: '100%', height: '100%'}}
+          value={thumbnail.markup}
+        />
+      )}
+    </Icon>
+  )
+}
+
 export const InlineSvgPreviewItem = ({
   icon,
   title,
@@ -65,10 +89,6 @@ export const InlineSvgPreviewItem = ({
 }: {
   icon?: string | null
 } & Pick<PreviewProps, 'title' | 'subtitle'>) => {
-  const thumbnail = useSvgVisibility(icon || undefined, true)
-  useLayoutEffect(() => {
-    prepareThumbnail(thumbnail.host.current)
-  })
   if ((title && typeof title !== 'string') || (subtitle && typeof subtitle !== 'string')) {
     return (
       <Container>
@@ -79,25 +99,7 @@ export const InlineSvgPreviewItem = ({
 
   return (
     <Container>
-      {icon ? (
-        <Icon
-          ref={thumbnail.host}
-          {...thumbnail.attributes}
-          data-svg-thumbnail=""
-          style={{backgroundColor: thumbnail.contrast ? backdrop[thumbnail.contrast] : undefined}}
-        >
-          {thumbnail.image ? (
-            <img alt="" src={thumbnail.image} style={{width: '100%', height: '100%'}} />
-          ) : (
-            <InlineSvgPreviewComponent
-              style={{width: '100%', height: '100%'}}
-              value={thumbnail.markup}
-            />
-          )}
-        </Icon>
-      ) : (
-        <IconStub />
-      )}
+      {icon ? <SvgThumbnail icon={icon} /> : <IconStub />}
 
       <TextContainer>
         {title ? <Title>{title}</Title> : <Title $empty>Untitled</Title>}
