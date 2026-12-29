@@ -21,6 +21,8 @@ The base is the `@sanity/plugin-kit` 12 template: ESM only, `@sanity/pkg-utils` 
 
 # Commands
 
+Run every GitHub Actions job on Blacksmith Ubuntu 24.04 with 2 vCPUs unless it needs 4.
+
 The tooling needs Node 24 (`.nvmrc`). Under Node 22 oxlint refuses its TypeScript config.
 
 | Command                             | What it does                                                               |

@@ -1,0 +1,129 @@
+name: Build and independently review
+on:
+  workflow_call:
+    inputs:
+      round:
+        type: number
+        required: true
+      previous:
+        description: The artifact this round starts from
+        type: string
+        required: true
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+    outputs:
+      verdict:
+        value: ${{ jobs.review.outputs.verdict }}
+
+permissions:
+  contents: read
+
+env:
+  FACTORY_DIR: /tmp/factory
+
+jobs:
+  build:
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.previous }}
+          path: /tmp/factory
+      - run: |
+          npm install -g pnpm@10.8.0
+          pnpm install --frozen-lockfile
+      - if: inputs.round > 1
+        run: git apply "$FACTORY_DIR/change.patch"
+      - run: npm install --global @anthropic-ai/claude-code@2.1.358
+      - run: node factory/agent.mjs build
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        if: '!cancelled()'
+        with:
+          name: build-${{ inputs.round }}
+          path: |
+            /tmp/factory/issue.md
+            /tmp/factory/plan.md
+            /tmp/factory/build.md
+            /tmp/factory/change.patch
+          retention-days: 14
+
+  harness:
+    needs: build
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    # Six checks of at most four minutes each, plus the install.
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash factory/isolate-docker.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-${{ inputs.round }}
+          path: /tmp/factory
+      - run: |
+          npm install -g pnpm@10.8.0
+          pnpm install --frozen-lockfile
+          git apply "$FACTORY_DIR/change.patch"
+          bash factory/check.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: harness-${{ inputs.round }}
+          path: |
+            /tmp/factory/checks.md
+            /tmp/factory/shots
+          retention-days: 1
+
+  review:
+    needs: harness
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 35
+    outputs:
+      verdict: ${{ steps.result.outputs.verdict }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-${{ inputs.round }}
+          path: /tmp/factory
+      - uses: actions/download-artifact@v4
+        with:
+          name: harness-${{ inputs.round }}
+          path: /tmp/factory
+      - run: |
+          git apply "$FACTORY_DIR/change.patch"
+          mkdir -p e2e/screenshots
+          if test -d "$FACTORY_DIR/shots"; then cp -R "$FACTORY_DIR/shots/." e2e/screenshots/; fi
+      - run: npm install --global @anthropic-ai/claude-code@2.1.358
+      - run: node factory/agent.mjs review
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - id: result
+        run: |
+          cd "$FACTORY_DIR"
+          verdict=$(head -1 review.md)
+          if [[ "$verdict" == PASS ]] && grep -q fail checks.md; then verdict=FIX; fi
+          echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reviewed-${{ inputs.round }}
+          path: /tmp/factory
+          retention-days: 14
