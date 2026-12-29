@@ -1,0 +1,161 @@
+name: Issue factory
+run-name: Factory issue ${{ github.event.issue.number }}
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+env:
+  ISSUE_NUMBER: ${{ github.event.issue.number }}
+  FACTORY_DIR: /tmp/factory
+
+jobs:
+  gate:
+    if: >-
+      github.repository == 'focusreactive/sanity-plugin-inline-svg-input' &&
+      !github.event.issue.pull_request && github.run_attempt == 1 &&
+      (github.event.label.name == 'ready-for-agent' ||
+       (github.event_name == 'issue_comment' && contains(github.event.issue.labels.*.name, 'ready-for-agent')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+    outputs:
+      decision: ${{ steps.access.outputs.decision }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - id: access
+        run: |
+          mkdir "$FACTORY_DIR"
+          node factory/gate.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: steps.access.outputs.decision == 'start'
+        with:
+          name: request
+          path: /tmp/factory
+          retention-days: 1
+
+  plan:
+    needs: gate
+    if: needs.gate.outputs.decision == 'start'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          name: request
+          path: /tmp/factory
+      - run: npm install --global @anthropic-ai/claude-code@2.1.358
+      - run: node factory/agent.mjs plan
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan-${{ github.event.issue.number }}
+          path: /tmp/factory
+          retention-days: 14
+
+  comment:
+    needs: plan
+    concurrency: factory-comment-${{ github.event.issue.number }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      verdict: ${{ steps.post.outputs.verdict }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan-${{ github.event.issue.number }}
+          path: /tmp/factory
+      - id: post
+        run: |
+          node factory/publish.mjs plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  first:
+    needs: comment
+    if: needs.comment.outputs.verdict == 'build'
+    uses: ./.github/workflows/factory-round.yml
+    with:
+      round: 1
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  second:
+    needs: first
+    if: needs.first.outputs.verdict == 'FIX'
+    uses: ./.github/workflows/factory-round.yml
+    with:
+      round: 2
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  finish:
+    needs: [first, second]
+    if: >-
+      !cancelled() && (needs.first.outputs.verdict == 'PASS' || needs.second.outputs.verdict == 'PASS')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          name: reviewed-${{ needs.first.outputs.verdict == 'PASS' && 1 || 2 }}
+          path: /tmp/factory
+      - run: node factory/publish.mjs draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  handback:
+    needs: [gate, plan, comment, first, second, finish]
+    if: >-
+      !cancelled() && (failure() || needs.gate.outputs.decision == 'copy' ||
+      (needs.comment.outputs.verdict == 'build' && needs.finish.result != 'success'))
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - run: |
+          message="Factory stopped. Check the failed step, build.md in the build artifact or review.md and checks.md in the reviewed artifact at $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Resolve the blocker before applying ready-for-agent again."
+          if [[ "$DECISION" == copy ]]; then
+            message="Factory stopped. A maintainer needs to copy the agreed task to a new issue they own and label that issue ready-for-agent."
+          fi
+          gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$message"
+        env:
+          DECISION: ${{ needs.gate.outputs.decision }}
+          GH_TOKEN: ${{ github.token }}
