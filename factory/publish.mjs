@@ -211,7 +211,13 @@ function draft() {
       if (index === 0) return literal(section) + '\n\nCloses #' + issue
       if (index === 4)
         return (
-          literal(section) + '\n\n### Independent review\n\n' + literal(review) + '\n\n' + links
+          literal(section) +
+          '\n\n### Completed checks\n\n' +
+          literal(report('checks.md')) +
+          '\n\n### Independent review\n\n' +
+          literal(review) +
+          '\n\n' +
+          links
         )
       return literal(section)
     })

@@ -11,7 +11,7 @@ for check in format:check lint test build test:e2e shots; do
   if docker run --rm --network none --user "$(id -u):$(id -g)" --shm-size=1g \
     -v "$PWD:/work" -w /work -v "$(dirname "$(dirname "$(command -v node)")"):/node:ro" \
     --cap-drop ALL \
-    -e HOME=/tmp -e CI=true -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    -e HOME=/tmp -e CI=true -e NO_COLOR=1 -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
     -e PATH=/node/bin:/usr/bin:/bin "$image" pnpm "$check" 2>&1 | tail -c 3000 > "$RUNNER_TEMP/check-tail"; then
     result=pass
   fi
@@ -19,6 +19,9 @@ for check in format:check lint test build test:e2e shots; do
   if [[ "$result" == fail ]]; then
     cat "$RUNNER_TEMP/check-tail" >> "$FACTORY_DIR/checks.md"
     echo >> "$FACTORY_DIR/checks.md"
+  elif [[ "$check" == test || "$check" == test:e2e || "$check" == shots ]]; then
+    # Keep only numeric summaries from successful test runs.
+    sed -nE 's/^[[:space:]]*(Tests[[:space:]]+)?([0-9]+) passed.*/\2 passed/p' "$RUNNER_TEMP/check-tail" >> "$FACTORY_DIR/checks.md"
   fi
 done
 for scheme in light dark; do

@@ -22,6 +22,7 @@ echo "$*" >> "$FACTORY_DIR/log"
 cat >> "$FACTORY_DIR/log"`,
 )
 write('review.md', 'PASS\nlooks good')
+write('checks.md', 'test pass\n40 passed')
 write(
   'build.md',
   'Fix it\n## Why\n## Evidence\n## Merge danger\n## Notes for reviewer\nRelease: next because new feature\n@bad\n/run\nCloses #888\n![x](https://bad)',
@@ -98,7 +99,14 @@ try {
   run(false)
   patch('src/new.ts')
   const log = run(true)
-  for (const token of ['Closes #12', 'ci.yml', 'raw.githubusercontent.com', '--draft', '--ref'])
+  for (const token of [
+    '40 passed',
+    'Closes #12',
+    'ci.yml',
+    'raw.githubusercontent.com',
+    '--draft',
+    '--ref',
+  ])
     assert.ok(log.includes(token), token)
   write('review.md', 'PASSING')
   run(false)
