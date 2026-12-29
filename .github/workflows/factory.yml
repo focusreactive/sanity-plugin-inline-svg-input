@@ -31,7 +31,7 @@ jobs:
       !github.event.issue.pull_request && github.run_attempt == 1 &&
       (github.event.label.name == 'factory' ||
        (github.event_name == 'issue_comment' && contains(github.event.issue.labels.*.name, 'factory')))
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
       actions: read
@@ -61,7 +61,7 @@ jobs:
   plan:
     needs: gate
     if: needs.gate.outputs.decision == 'start'
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -86,7 +86,7 @@ jobs:
 
   comment:
     needs: plan
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
       issues: write
@@ -144,7 +144,7 @@ jobs:
     if: >-
       !cancelled() && (needs.first.outputs.verdict == 'PASS' || needs.second.outputs.verdict == 'PASS' ||
       needs.third.outputs.verdict == 'PASS')
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: write
       pull-requests: write
@@ -170,7 +170,7 @@ jobs:
       !cancelled() && (failure() || needs.gate.outputs.decision == 'copy' ||
       needs.gate.outputs.decision == 'unread' ||
       (needs.comment.outputs.verdict == 'build' && needs.finish.result != 'success'))
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       issues: write
     steps:
