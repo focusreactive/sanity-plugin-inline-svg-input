@@ -14,7 +14,7 @@ What the `inlineSvg` field saves in the document: a plain string holding the upl
 Pass markup through DOMPurify (`sanitizeSvg` in `src/svg.ts`) to strip scripts, event handlers, `javascript:` links and `foreignObject`. It happens only when markup is rendered, never when it is stored, so every renderer has to do it.
 
 **Hostile SVG**
-An SVG file built to run code when rendered: `<script>`, `onload`, `javascript:` hrefs, an `<iframe>` inside `foreignObject`. `test/fixtures/hostile.svg` is the one the tests use.
+An SVG file built to run code when rendered: `<script>`, `onload`, `javascript:` hrefs, an `<iframe>` inside `foreignObject`. `test/fixtures/unsafe/hostile.svg` is the one the tests use.
 
 ## The plugin
 

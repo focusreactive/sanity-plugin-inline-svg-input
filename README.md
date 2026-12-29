@@ -77,7 +77,41 @@ export default defineConfig({
 }
 ```
 
-Choose a file, drop it on the field or focus the field and paste SVG markup. Invalid replacements leave the previous value intact. The preview shows the UTF-8 size and dimensions when available (falling back to the viewBox). Above 100 KiB the field suggests optimization because every query that selects the field carries the full text. Existing strings need no migration.
+Choose a file, drop it on the field or focus the field and paste SVG markup. Invalid replacements leave the previous value intact. The preview shows the UTF-8 size and dimensions when available (falling back to the viewBox). Above 102.4 KB the field suggests optimization because every query that selects the field carries the full text. Existing strings need no migration.
+
+### Check an icon against different backgrounds
+
+Studio shares the large preview and sample background across users and computers in the same dataset. Reopen the field to see another editor's choice. Applying an edit, optimization or repair copies the selected light or dark background to the new SVG. The original keeps its choice. Uploading, dropping or pasting a replacement loads its own setting. Read-only fields load the shared choice and keep changes local until you leave the field.
+
+Choosing **Light** or **Dark** immediately saves one private document per exact SVG with type `inlineSvgBackground` and ID `inlineSvgBackground.<SHA-256 of the SVG text>`. **Auto** deletes that preference and restores automatic contrast. The setting survives removing the SVG. Roles need read, create, update and delete access to these documents for full sharing. If saving fails, the preview still changes locally. The SVG string, content document and published page stay unchanged.
+
+Studio checks the visible edges of the drawing against the current background and adds contrast where needed. Choose **Light** or **Dark** to override it, or **Auto** to switch back. Thumbnails can enlarge sparse drawings and thicken fine lines. Check the 16, 24 and 32 px samples under the large preview to judge the original at those widths. Site styles may differ.
+
+**Add viewBox** uses the file's pixel dimensions. **Trim empty space** fits a small drawing with a margin around its painted pixels, including paths and strokes. Studio skips automatic contrast and repairs for animation or when it can't measure the drawing. Review the samples and choose **Apply fix** or **Cancel fix**. **Restore original** is available while the field stays open and the repaired value hasn't changed. Previewing alone never updates a document.
+
+To offer optional edits, enable either action on an individual field.
+
+```ts
+defineField({
+  name: 'icon',
+  type: 'inlineSvg',
+  options: {optimize: true, currentColor: true},
+})
+```
+
+**Optimize SVG** loads the optimizer on demand. Static files use SVGO's default preset with safeguards for IDs, classes, the viewBox, accessible names and license comments. If the result differs, Studio retries with fewer changes. Animated files get conservative whitespace cleanup. The saved file can still animate as an image even when sanitization removes animation attributes from the inline preview.
+
+Studio offers a smaller copy only if the browser can compare both drawings and their pixels match within a small tolerance. The check samples up to 512 pixels per side. It cannot cover every animation frame, zoom level or site stylesheet. Review the preview and byte counts before accepting, or choose **Keep original**.
+
+**Use text color** replaces a simple icon's single solid paint with `currentColor`. The icon then inherits the page's text color. The action skips multicolor artwork, gradients and CSS-driven drawings. Both actions are off by default and save plain SVG strings.
+
+### Edit an existing SVG
+
+Set `options: {edit: true}` on an `inlineSvg` field for **Edit SVG**. Editors can change the accessible title and replace a color wherever it appears in a fill, stroke or gradient stop. The picker recognizes three or six digit hex colors and black, white, red, green and blue. Applying a visual edit can normalize XML formatting.
+
+Enable `editCode: true` separately in the same options for **Edit code**. The preview updates as you type. **Apply** saves the source string and **Cancel** discards the draft.
+
+Both editors require well-formed static SVG and block scripts, styles, animation and links. They check path commands, radii and viewBox dimensions. Check the preview before applying because these checks don't cover every SVG attribute. Replace unsupported files using the normal upload control.
 
 ### Share an SVG across documents
 
@@ -99,7 +133,7 @@ export function PageLogo({logo}: {logo: string | null}) {
 }
 ```
 
-Studio isolates each shared thumbnail. The inline preview component, including on the server, preserves SVG IDs. If two logos use the same ID, they can share the wrong gradient or accessible label. Give each rendered copy unique IDs and update matching references such as `url(#logo-gradient)` and `aria-labelledby="logo-title"`.
+Studio isolates each shared thumbnail. The inline preview component scopes gradient, title and description IDs to each copy, including on the server. Give independent React roots distinct `identifierPrefix` values and reuse each prefix during hydration. Use ordinary local references such as `url(#logo-gradient)`. Embedded styles require browser support for CSS `@scope`. Ordinary class rules are scoped, but global at-rules, CSS ID selectors and escaped references are outside this support.
 
 ## Preview
 

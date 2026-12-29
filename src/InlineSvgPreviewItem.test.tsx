@@ -16,7 +16,7 @@ describe('InlineSvgPreviewComponent', () => {
   it('renders the value sanitized and passes className and style through', () => {
     const {container} = render(
       <InlineSvgPreviewComponent
-        value={fixture('hostile.svg')}
+        value={fixture('unsafe/hostile.svg')}
         className="icon"
         style={{width: 24}}
       />,

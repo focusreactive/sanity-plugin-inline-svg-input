@@ -5,11 +5,11 @@ import {inspectSvg, readSvgFile, sanitizeSvg} from './svg'
 
 describe('inspectSvg', () => {
   it('counts UTF-8 bytes and prefers explicit dimensions', () => {
-    const markup = '<svg width="20" height="30" viewBox="0 0 1 1">é</svg>'
+    const markup = fixture('text.svg')
     expect(inspectSvg(markup)).toEqual({bytes: markup.length + 1, dimensions: '20 × 30'})
   })
   it('uses the viewBox when dimensions are missing', () => {
-    expect(inspectSvg('<svg viewBox="-1,0,24,16"/>')?.dimensions).toBe('24 × 16')
+    expect(inspectSvg(fixture('arrow.svg'))?.dimensions).toBe('24 × 16')
   })
   it.each(['', '<svg>', '<html><svg/></html>', '<svg xmlns="urn:other"/>'])(
     'rejects %s',
@@ -37,7 +37,7 @@ describe('sanitizeSvg', () => {
   })
 
   it('removes scripts, event handler attributes, javascript: links and foreignObject', () => {
-    const clean = sanitizeSvg(fixture('hostile.svg'))
+    const clean = sanitizeSvg(fixture('unsafe/hostile.svg'))
     const container = parse(clean)
     expect(container.querySelector('script')).toBeNull()
     expect(container.querySelector('foreignObject, iframe')).toBeNull()
@@ -64,7 +64,7 @@ describe('sanitizeSvg', () => {
 
 describe('readSvgFile', () => {
   it('returns the file text exactly as uploaded, scripts included', async () => {
-    const markup = fixture('hostile.svg')
+    const markup = fixture('unsafe/hostile.svg')
     const file = new File([markup], 'hostile.svg', {type: 'image/svg+xml'})
     await expect(readSvgFile(file)).resolves.toBe(markup)
   })

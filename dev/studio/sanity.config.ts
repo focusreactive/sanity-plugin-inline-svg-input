@@ -2,6 +2,7 @@ import {defineConfig, defineField, defineType} from 'sanity'
 import {structureTool} from 'sanity/structure'
 
 import {inlineSvgInput} from '../../src'
+import {iconMedia} from './iconMedia'
 
 const libraryPage = defineType({
   name: 'libraryPage',
@@ -30,6 +31,44 @@ const inlineSvgTest = defineType({
   ],
 })
 
+const iconExample = defineType({
+  name: 'iconExample',
+  title: 'Icon',
+  type: 'document',
+  fields: [
+    defineField({name: 'title', type: 'string'}),
+    defineField({
+      name: 'icon',
+      type: 'inlineSvg',
+      options: {optimize: true, currentColor: true},
+    }),
+  ],
+})
+
+const editableIcon = defineType({
+  name: 'editableIcon',
+  title: 'Editable icon',
+  preview: {
+    select: {title: 'name', icon: 'icon'},
+    prepare({title, icon}) {
+      return {
+        title,
+        subtitle: icon ? undefined : 'No SVG yet',
+        media: icon ? iconMedia(icon) : undefined,
+      }
+    },
+  },
+  type: 'document',
+  fields: [
+    defineField({name: 'name', type: 'string'}),
+    defineField({
+      name: 'icon',
+      type: 'inlineSvg',
+      options: {edit: true, editCode: true, optimize: true, currentColor: true},
+    }),
+  ],
+})
+
 export default defineConfig({
   name: 'inline-svg-dev',
   title: 'Inline SVG dev Studio',
@@ -38,5 +77,5 @@ export default defineConfig({
   projectId: process.env.SANITY_STUDIO_PROJECT_ID ?? 'e2e-unset',
   dataset: process.env.SANITY_STUDIO_DATASET ?? 'e2e',
   plugins: [structureTool(), inlineSvgInput({sharedSvg: true})],
-  schema: {types: [inlineSvgTest, libraryPage]},
+  schema: {types: [inlineSvgTest, libraryPage, iconExample, editableIcon]},
 })

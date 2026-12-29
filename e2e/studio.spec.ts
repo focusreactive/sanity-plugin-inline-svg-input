@@ -32,7 +32,7 @@ for (const width of [1440, 420] as const) {
         .first()
       await expect(remove).toBeVisible()
       await expect(preview).toBeVisible()
-      await expect(page.getByText(/bytes, 120 × 120/).first()).toBeVisible()
+      await expect(page.getByText(/KB, 120 × 120/).first()).toBeVisible()
       await expect(async () => {
         const drawing = await preview.boundingBox()
         const button = await remove.boundingBox()
