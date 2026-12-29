@@ -56,9 +56,11 @@ describe('InlineSvgInput', () => {
     const {onChange} = renderInput({value: icon, schemaType: enabled})
     fireEvent.click(screen.getByText('Optimize SVG'))
     expect((await screen.findByRole('status')).textContent).toBe(
-      'Original <0.1 KB, optimized <0.1 KB (saved <0.1 KB, 14.3%)',
+      '<0.1 KB optimized, 14.3% smaller (<0.1 KB saved)',
     )
+    expect(screen.queryByText('<0.1 KB')).toBeNull()
     fireEvent.click(screen.getByText('Keep original'))
+    expect(screen.getByText('<0.1 KB')).toBeTruthy()
     fireEvent.click(screen.getByText('Optimize SVG'))
     expect(onChange).not.toHaveBeenCalled()
     fireEvent.click(await screen.findByText('Use smaller version'))

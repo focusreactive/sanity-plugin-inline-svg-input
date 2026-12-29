@@ -14,10 +14,6 @@ it.each([
 })
 
 it('measures savings before rounding', () => {
-  expect(formatComparison(10000, 9999)).toBe(
-    'Original 10 KB, optimized 10 KB (saved <0.1 KB, <0.1%)',
-  )
-  expect(formatComparison(2000000, 1500000)).toBe(
-    'Original 2 MB, optimized 1.5 MB (saved 500 KB, 25%)',
-  )
+  expect(formatComparison(10000, 9999)).toBe('10 KB optimized, <0.1% smaller (<0.1 KB saved)')
+  expect(formatComparison(2000000, 1500000)).toBe('1.5 MB optimized, 25% smaller (500 KB saved)')
 })

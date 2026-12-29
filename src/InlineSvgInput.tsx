@@ -71,6 +71,10 @@ const Controls = styled.div`
   gap: 8px;
   padding: 12px;
 
+  output {
+    flex-basis: 100%;
+  }
+
   input {
     position: absolute;
     width: 1px;
@@ -325,8 +329,12 @@ export const InlineSvgInput = ({
         <label htmlFor={id}>{value ? 'Replace SVG' : 'Upload SVG'}</label>
         {metadata && (
           <span>
-            {formatSize(metadata.bytes)}
-            {metadata.dimensions && ', ' + metadata.dimensions}
+            {[
+              comparison && comparison.bytes < metadata.bytes ? null : formatSize(metadata.bytes),
+              metadata.dimensions,
+            ]
+              .filter(Boolean)
+              .join(', ')}
           </span>
         )}
         {value && (
