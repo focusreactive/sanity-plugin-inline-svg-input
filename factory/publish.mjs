@@ -5,13 +5,18 @@ import {tmpdir} from 'node:os'
 import {join, isAbsolute} from 'node:path'
 
 import {questionFor} from './answer.mjs'
+import {invisible, issueComments, limits, marks} from './community.mjs'
+import {comment, handToTeam, reserve} from './post.mjs'
+import * as texts from './texts.mjs'
 
 const {
   FACTORY_DIR: directory,
   GITHUB_REPOSITORY: repository,
   ISSUE_NUMBER: issue,
   GITHUB_RUN_ID: run,
+  AUTHOR_LOGIN: author,
 } = process.env
+const community = process.env.COMMUNITY === 'true'
 const decoder = new TextDecoder('utf8', {fatal: true, ignoreBOM: true})
 const limit = 2 ** 20
 
@@ -21,10 +26,12 @@ function check(valid, message) {
 
 // Files that steer an agent, the package manager or a tool that later runs on the branch.
 // Hidden files are on the list because tools read configs such as .oxlintrc.json in any folder.
+// Agents read many Markdown names (AGENTS.override.md, GEMINI.md), so only known ones pass.
 export const protectedFile = (name) =>
-  /(^|\/)(\.[^/]*|claude(\.local)?\.md|agents\.md|skill\.md|package(-lock)?\.json|pnpm-(lock|workspace)\.yaml|yarn\.lock|[tj]sconfig[\w.-]*\.json|[^/]*\.config\.[^/]+)$/i.test(
+  /(^|\/)(\.[^/]*|package[\w.-]*\.(json5?|ya?ml)|pnpm-[\w-]+\.yaml|yarn\.lock|[tj]sconfig[\w.-]*\.json|[^/]*\.config\.[^/]+)$/i.test(
     name,
-  )
+  ) ||
+  (/\.(mdx?|markdown|mdown|mkdn?)$/i.test(name) && !/(^|\/)(README|ARTWORK)\.md$/.test(name))
 
 export function buildSections(build) {
   check(
@@ -88,11 +95,15 @@ function command(program, args, input) {
 }
 
 function github(args, input) {
-  command('gh', [...args, '--repo', repository], input)
+  return command('gh', [...args, '--repo', repository], input).toString()
 }
 
 function git(...args) {
   return command('git', args).toString().trim()
+}
+
+function runPage() {
+  return 'https://github.com/' + repository + '/actions/runs/' + run
 }
 
 function plan() {
@@ -103,23 +114,55 @@ function plan() {
   }
   const content = report('plan.md')
   check(/^(PLAN|ASK|STOP)(?=\s|:|$)/.test(content), 'Invalid plan')
+  const build = () => writeFileSync(process.env.GITHUB_OUTPUT, 'verdict=build\n', {flag: 'a'})
+  if (community && content.startsWith('ASK')) {
+    // A question is the one text an agent writes for a stranger's issue, so it stays short.
+    check(
+      content.length <= 4000 && content.split(/[\r\n\u2028\u2029]/).length <= 60,
+      'Question too long',
+    )
+    const asked = marks(issueComments(issue)).filter((one) => one.kind === 'ask').length
+    if (asked >= limits.questions) {
+      comment(texts.manyQuestions, 'stop')
+      handToTeam()
+      return
+    }
+  } else if (community) {
+    if (content.startsWith('STOP')) {
+      comment(texts.stopped('planning', runPage()), 'stop')
+      handToTeam()
+      return
+    }
+    check(content.startsWith('PLAN\n'), 'Invalid plan')
+    if (report('approved-by.txt') === 'team') comment(texts.building, 'plan')
+    else if (!reserve('plan', texts.building)) {
+      handToTeam()
+      return
+    }
+    build()
+    return
+  }
   let body = literal(content)
   if (content.startsWith('ASK')) {
     check(
       /\bA\b/i.test(content) && /\bB\b/i.test(content) && /pick|recommend|prefer/i.test(content),
       'Missing options or pick',
     )
-    body +=
-      '\n\nReply in a new issue comment with your choices, for example ' +
-      '“1 b, drop 3”.\n\n<!-- factory-ask:' +
+    check(author && /^[a-z\d][a-z\d-]{0,38}$/i.test(author), 'Invalid author')
+    body =
+      texts.ask(author) +
+      '\n\n' +
+      body +
+      '\n\n' +
+      texts.askEnd +
+      '\n\n<!-- factory-ask:' +
       run +
       ' -->'
   } else {
     body += '\n\n<!-- factory-plan -->'
   }
   github(['issue', 'comment', issue, '--body-file', '-'], body)
-  if (content.startsWith('PLAN\n') && process.env.GITHUB_OUTPUT)
-    writeFileSync(process.env.GITHUB_OUTPUT, 'verdict=build\n', {flag: 'a'})
+  if (content.startsWith('PLAN\n') && process.env.GITHUB_OUTPUT) build()
 }
 
 function changeTree() {
@@ -153,11 +196,16 @@ function changeTree() {
     )
     check(!protectedFile(fields[index + 1]), 'Protected file')
     for (const object of match.slice(3)) {
-      if (!/^0+$/.test(object)) text(command('git', ['cat-file', 'blob', object]))
+      if (!/^0+$/.test(object)) {
+        const content = text(command('git', ['cat-file', 'blob', object]))
+        check(!invisible.test(content), 'Invisible characters')
+      }
     }
   }
   return git('write-tree')
 }
+
+const ownScreenshot = /^shots(?:$|\/harness-(?:empty|logo)-(?:light|dark)-(?:420|1440)\.png$)/
 
 function evidence() {
   git('read-tree', '--empty')
@@ -173,6 +221,8 @@ function evidence() {
       entries += 1
       check(entries <= 200 && /^[\w-][\w.-]*$/.test(name), 'Invalid screenshot name')
       const filename = folder + '/' + name
+      // A stranger's run may only show the pictures every run makes. The others stay in its files.
+      if (community && !ownScreenshot.test(filename)) continue
       if (lstatSync(join(directory, filename)).isDirectory()) {
         visit(filename, depth + 1)
         continue
@@ -196,6 +246,13 @@ function evidence() {
   return {images, tree: git('write-tree')}
 }
 
+// GitHub refuses a long description, and by now the whole run is paid for.
+function excerpt(content) {
+  const characters = 4000
+  if (content.length <= characters) return content
+  return content.slice(0, characters) + '\n[cut here, the run keeps the full text in issue.md]'
+}
+
 function draft() {
   const review = report('review.md')
   check(/^PASS(?:\n|$)/.test(review), 'Review did not pass')
@@ -217,13 +274,18 @@ function draft() {
         ')',
     )
     .join('\n\n')
+  const approved = community ? literal(excerpt(text(read('issue.md', limit)))) : ''
   const body = sections
     .map((section, index) => {
       if (index % 2) return '## ' + section
-      if (index === 0) return literal(section) + '\n\nCloses #' + issue
+      if (index === 0) {
+        const warning = community ? texts.communityWarning + '\n\n' : ''
+        return warning + literal(section) + '\n\nCloses #' + issue
+      }
       if (index === 4)
         return (
           literal(section) +
+          (community ? '\n\n### The issue as it was approved\n\n' + approved : '') +
           '\n\n### Completed checks\n\n' +
           literal(report('checks.md')) +
           '\n\n### Independent review\n\n' +
@@ -243,7 +305,7 @@ function draft() {
     proposal + ':refs/heads/' + branch,
     screenshots + ':refs/heads/evidence/' + branch,
   )
-  github(
+  const created = github(
     [
       'pr',
       'create',
@@ -259,7 +321,11 @@ function draft() {
     ],
     body,
   )
-  github(['workflow', 'run', 'ci.yml', '--ref', branch])
+  // CI runs the proposed code with a network. For a stranger's issue a person reads the diff first.
+  if (!community) github(['workflow', 'run', 'ci.yml', '--ref', branch])
+  const number = /\/pull\/(\d+)\s*$/.exec(created)?.[1]
+  check(number, 'Draft has no number')
+  comment(texts.draft('https://github.com/' + repository + '/pull/' + number), 'draft')
 }
 
 function publish() {

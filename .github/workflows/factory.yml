@@ -1,27 +1,33 @@
 name: Issue factory
-run-name: Factory issue ${{ github.event.issue.number }}
+# The limits count runs by this name, so it holds only a number and the kind of event.
+run-name: Factory issue ${{ github.event.issue.number }} ${{ github.event.action }}
 on:
   issues:
-    types: [labeled]
+    types: [opened, edited, labeled]
   issue_comment:
     types: [created]
 
 permissions:
   contents: read
 
-# One run per issue at a time. A run that cannot start work gets a group of its own, so a
-# passer-by's comment cannot displace a run that is waiting its turn.
+# One run per issue at a time. Other people's comments wait in a line of their own, so they
+# cannot displace a run that is waiting its turn, and nobody gets the same reply twice.
 concurrency:
   group: >-
     factory-${{ github.event.issue.number }}-${{
-    (github.event.label.name == 'factory' ||
+    ((github.event_name == 'issues' && (github.event.action != 'labeled' || github.event.label.name == 'factory')) ||
     (github.event_name == 'issue_comment' && github.event.comment.user.type != 'Bot' &&
     contains(github.event.issue.labels.*.name, 'factory') &&
-    contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
-    && 'turn' || github.run_id }}
+    (github.event.comment.user.id == github.event.issue.user.id ||
+    contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))))
+    && 'turn' || github.event_name == 'issue_comment' && format('others-{0}', github.event.comment.user.id) || github.run_id }}
+  # By default a new run cancels the one that waits. An edit must not vanish that way.
+  queue: max
 
 env:
   ISSUE_NUMBER: ${{ github.event.issue.number }}
+  AUTHOR_ID: ${{ github.event.issue.user.id }}
+  AUTHOR_LOGIN: ${{ github.event.issue.user.login }}
   FACTORY_DIR: /tmp/factory
 
 jobs:
@@ -29,15 +35,19 @@ jobs:
     if: >-
       github.repository == 'focusreactive/sanity-plugin-inline-svg-input' &&
       !github.event.issue.pull_request && github.run_attempt == 1 &&
-      (github.event.label.name == 'factory' ||
-       (github.event_name == 'issue_comment' && contains(github.event.issue.labels.*.name, 'factory')))
+      ((github.event_name == 'issues' &&
+       (github.event.action != 'labeled' || github.event.label.name == 'factory')) ||
+       (github.event_name == 'issue_comment' && github.event.comment.user.type != 'Bot' &&
+       contains(github.event.issue.labels.*.name, 'factory')))
     runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
     permissions:
       contents: read
       actions: read
       issues: read
     outputs:
       decision: ${{ steps.access.outputs.decision }}
+      community: ${{ steps.access.outputs.community }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,15 +62,94 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
-        if: steps.access.outputs.decision == 'start'
+        if: steps.access.outputs.decision == 'start' || steps.access.outputs.decision == 'judge'
         with:
           name: request
           path: /tmp/factory
           retention-days: 1
 
-  plan:
+  # Reads a stranger's text with no tools and no write access. Only its one-line verdict leaves.
+  judge:
     needs: gate
-    if: needs.gate.outputs.decision == 'start'
+    if: needs.gate.outputs.decision == 'judge'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          name: request
+          path: /tmp/factory
+      - run: npm install --global @anthropic-ai/claude-code@2.1.358
+      - run: node factory/agent.mjs judge
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verdict
+          path: /tmp/factory/judge.md
+          retention-days: 14
+
+  decide:
+    needs: [gate, judge]
+    if: >-
+      !cancelled() && (contains(fromJSON('["long","limit"]'), needs.gate.outputs.decision) ||
+      needs.judge.result == 'success')
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      start: ${{ steps.post.outputs.start }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        if: needs.gate.outputs.decision == 'judge'
+        with:
+          name: verdict
+          path: /tmp/factory
+      - id: post
+        run: node factory/post.mjs judged
+        env:
+          DECISION: ${{ needs.gate.outputs.decision }}
+          GH_TOKEN: ${{ github.token }}
+
+  reply:
+    needs: gate
+    if: contains(fromJSON('["other","unread","changed","restart"]'), needs.gate.outputs.decision)
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: node factory/post.mjs reply
+        env:
+          DECISION: ${{ needs.gate.outputs.decision }}
+          COMMENTER_ID: ${{ github.event.comment.user.id }}
+          GH_TOKEN: ${{ github.token }}
+
+  plan:
+    needs: [gate, decide]
+    # A skipped job earlier in the line would skip every later one, so each names what it needs.
+    if: "!cancelled() && (needs.gate.outputs.decision == 'start' || needs.decide.outputs.start == 'true')"
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 20
     steps:
@@ -82,10 +171,12 @@ jobs:
         with:
           name: plan-${{ github.event.issue.number }}
           path: /tmp/factory
-          retention-days: 14
+          # An answer needs these files, however late it comes.
+          retention-days: 90
 
   comment:
-    needs: plan
+    needs: [gate, plan]
+    if: "!cancelled() && needs.plan.result == 'success'"
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
@@ -107,11 +198,12 @@ jobs:
         run: |
           node factory/publish.mjs plan
         env:
+          COMMUNITY: ${{ needs.gate.outputs.community }}
           GH_TOKEN: ${{ github.token }}
 
   first:
     needs: comment
-    if: needs.comment.outputs.verdict == 'build'
+    if: "!cancelled() && needs.comment.outputs.verdict == 'build'"
     uses: ./.github/workflows/factory-round.yml
     with:
       round: 1
@@ -121,7 +213,7 @@ jobs:
 
   second:
     needs: first
-    if: needs.first.outputs.verdict == 'FIX'
+    if: "!cancelled() && needs.first.outputs.verdict == 'FIX'"
     uses: ./.github/workflows/factory-round.yml
     with:
       round: 2
@@ -131,7 +223,7 @@ jobs:
 
   third:
     needs: second
-    if: needs.second.outputs.verdict == 'FIX'
+    if: "!cancelled() && needs.second.outputs.verdict == 'FIX'"
     uses: ./.github/workflows/factory-round.yml
     with:
       round: 3
@@ -140,7 +232,7 @@ jobs:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
   finish:
-    needs: [first, second, third]
+    needs: [gate, first, second, third]
     if: >-
       !cancelled() && (needs.first.outputs.verdict == 'PASS' || needs.second.outputs.verdict == 'PASS' ||
       needs.third.outputs.verdict == 'PASS')
@@ -148,6 +240,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      issues: write
       actions: write
     steps:
       - uses: actions/checkout@v4
@@ -162,35 +255,40 @@ jobs:
           path: /tmp/factory
       - run: node factory/publish.mjs draft
         env:
+          COMMUNITY: ${{ needs.gate.outputs.community }}
           GH_TOKEN: ${{ github.token }}
 
   handback:
-    needs: [gate, plan, comment, first, second, third, finish]
+    needs: [gate, judge, decide, plan, comment, first, second, third, finish]
+    # A failed access check on a comment stays silent, or anybody could make the bot repeat this.
     if: >-
-      !cancelled() && (failure() || needs.gate.outputs.decision == 'copy' ||
-      needs.gate.outputs.decision == 'unread' ||
-      (needs.comment.outputs.verdict == 'build' && needs.finish.result != 'success'))
+      !cancelled() && (needs.gate.result == 'success' || github.event.action == 'labeled') &&
+      (failure() || (needs.comment.outputs.verdict == 'build' && needs.finish.result != 'success'))
     runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
     permissions:
+      contents: read
       issues: write
     steps:
-      - run: |
-          message="Factory stopped at: ${FAILED:-the review, which did not pass}. The run page names the failed step and why, and its artifacts hold the reports: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Resolve the blocker, then remove and add the factory label."
-          if [[ "$DECISION" == copy ]]; then
-            message="Factory stopped. A maintainer needs to copy the agreed task to a new issue they own and label that issue factory."
-          fi
-          if [[ "$DECISION" == unread ]]; then
-            message='I could not read that answer, so nothing started. Reply with option letters and optional question numbers, separated by commas, for example "1 b, drop 3".'
-          fi
-          gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$message"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: node factory/post.mjs stopped
         env:
-          DECISION: ${{ needs.gate.outputs.decision }}
-          FAILED: >-
+          COMMUNITY: ${{ needs.gate.outputs.community }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STAGE: >-
             ${{ needs.gate.result == 'failure' && 'the access check' ||
+            needs.judge.result == 'failure' && 'the first look' ||
+            needs.decide.result == 'failure' && 'posting the decision' ||
             needs.plan.result == 'failure' && 'planning' ||
             needs.comment.result == 'failure' && 'posting the plan' ||
             needs.first.result == 'failure' && 'build round 1' ||
             needs.second.result == 'failure' && 'build round 2' ||
             needs.third.result == 'failure' && 'build round 3' ||
-            needs.finish.result == 'failure' && 'publishing the draft' || '' }}
+            needs.finish.result == 'failure' && 'publishing the draft' ||
+            'the review, which did not pass' }}
           GH_TOKEN: ${{ github.token }}

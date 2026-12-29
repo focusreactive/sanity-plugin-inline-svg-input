@@ -1,0 +1,26 @@
+name: Factory reminders
+on:
+  schedule:
+    - cron: '17 7 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  remind:
+    if: github.repository == 'focusreactive/sanity-plugin-inline-svg-input'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: node factory/remind.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

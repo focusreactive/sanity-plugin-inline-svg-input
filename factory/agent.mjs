@@ -2,12 +2,13 @@ import {spawnSync} from 'node:child_process'
 import {existsSync, readFileSync, writeFileSync} from 'node:fs'
 import {isAbsolute, join} from 'node:path'
 
+import {invisible} from './community.mjs'
 import {buildSections, protectedFile} from './publish.mjs'
 
 const stage = process.argv[2]
 const directory = process.env.FACTORY_DIR
-if (!directory || !isAbsolute(directory) || !['plan', 'build', 'review'].includes(stage)) {
-  throw new Error('Expected absolute FACTORY_DIR and plan, build or review')
+if (!directory || !isAbsolute(directory) || !['judge', 'plan', 'build', 'review'].includes(stage)) {
+  throw new Error('Expected absolute FACTORY_DIR and judge, plan, build or review')
 }
 
 // Messages of this class are fixed text, safe for a public log. Never put child output in one.
@@ -42,7 +43,7 @@ const prompt = (name) => readFileSync(new URL('./prompts/' + name + '.md', impor
 
 function run(role, data) {
   const builder = role === 'build'
-  const allowed = ['Read', 'Glob', 'Grep']
+  const allowed = role === 'judge' ? [] : ['Read', 'Glob', 'Grep']
   const tools = [...allowed]
   if (builder) {
     tools.push('Edit', 'Write')
@@ -97,7 +98,7 @@ function run(role, data) {
       '--allowedTools',
       allowed.join(','),
       '--system-prompt',
-      prompt('common') + '\n' + prompt(role),
+      role === 'judge' ? prompt(role) : prompt('common') + '\n' + prompt(role),
     ],
     {env: environment, input: JSON.stringify(data), encoding: 'utf8', timeout: 900000},
   )
@@ -122,6 +123,14 @@ function writePatch() {
   const patch = git('diff', '--no-ext-diff')
   if (!patch.length) throw new StageFailure('the builder changed nothing')
   refuseToken(patch.toString())
+  if (
+    /^\+/m.test(patch) &&
+    patch
+      .toString()
+      .split('\n')
+      .some((line) => line[0] === '+' && invisible.test(line))
+  )
+    throw new StageFailure('the patch adds invisible characters')
   const names = git('diff', '--name-only', '-z').toString().split('\0')
   if (names.some(protectedFile))
     throw new StageFailure('the patch touches an instruction file, manifest or tool config')
@@ -131,10 +140,17 @@ function writePatch() {
 function main() {
   const issue = read('issue.md')
   let report
-  if (stage === 'plan') {
+  if (stage === 'judge') {
+    const page = (name) => readFileSync(name, 'utf8')
+    // Whatever else the judge writes is dropped here, so its words cannot reach a public page.
+    const answer = run(stage, {issue, readme: page('README.md'), glossary: page('GLOSSARY.md')})
+    report = /^(GO|WAIT) [a-z-]+$/.test(answer) ? answer : 'WAIT unsure'
+  } else if (stage === 'plan') {
     report = run(stage, {issue})
     if (!/^(PLAN|ASK|STOP)\n/.test(report))
       throw new StageFailure('the report did not start with PLAN, ASK or STOP')
+    // Reports are public files, and a stranger's issue may describe a security problem.
+    if (report.startsWith('STOP') && optional('community.txt') === 'true') report = 'STOP\n'
   } else if (stage === 'build') {
     const plan = read('plan.md')
     if (!plan.startsWith('PLAN\n')) throw new StageFailure('a plan is required')

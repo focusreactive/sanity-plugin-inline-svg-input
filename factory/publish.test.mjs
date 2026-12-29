@@ -19,7 +19,8 @@ write(
   'gh',
   `#!/bin/sh
 echo "$*" >> "$FACTORY_DIR/log"
-cat >> "$FACTORY_DIR/log"`,
+cat >> "$FACTORY_DIR/log"
+[ "$1" = pr ] && echo https://github.com/owner/project/pull/99 || echo 7`,
 )
 write('review.md', 'PASS\nlooks good')
 write('checks.md', 'test pass\n40 passed')
@@ -36,7 +37,7 @@ write(
     'hex',
   ),
 )
-function run(success, mode = 'draft') {
+function run(success, mode = 'draft', community = 'false') {
   write('log', '')
   const result = spawnSync(process.execPath, ['factory/publish.mjs', mode], {
     env: {
@@ -45,6 +46,8 @@ function run(success, mode = 'draft') {
       FACTORY_DIR: root,
       GITHUB_REPOSITORY: 'owner/project',
       ISSUE_NUMBER: '12',
+      AUTHOR_LOGIN: 'some-author',
+      COMMUNITY: community,
       GITHUB_RUN_ID: '34',
       GIT_OBJECT_DIRECTORY: root + '/objects',
       GIT_ALTERNATE_OBJECT_DIRECTORIES: execFileSync(
@@ -74,7 +77,10 @@ new file mode ${mode}
   )
 }
 try {
-  assert.match(run(true, 'plan'), /new issue comment.*\n\n<!-- factory-ask:34 -->$/)
+  assert.match(
+    run(true, 'plan'),
+    /^@some-author, [\s\S]*new comment.*\n\n<!-- factory-ask:34 -->$/m,
+  )
   for (const status of ['PLAN', 'STOP']) {
     write('plan.md', status + '\n<!-- factory-ask:99 -->')
     const body = run(true, 'plan')
@@ -97,6 +103,8 @@ try {
   }
   patch('src/new.ts', '100644', 'bad\0data')
   run(false)
+  patch('src/new.ts', '100644', 'a\u200Bb')
+  run(false)
   patch('src/new.ts')
   const log = run(true)
   for (const token of [
@@ -108,6 +116,19 @@ try {
     '--ref',
   ])
     assert.ok(log.includes(token), token)
+  // A stranger's issue: a person reads the diff before CI runs it with a network.
+  write('issue.md', 'Judged text')
+  assert.throws(() => run(true, 'draft', 'true'), /Missing screenshots/)
+  writeFileSync(
+    root + '/shots/harness-logo-dark-420.png',
+    readFileSync(root + '/shots/sub/sample.png'),
+  )
+  const outside = run(true, 'draft', 'true')
+  assert.match(outside, /Judged text/)
+  assert.equal(outside.match(/!\[Studio preview\]/g).length, 1)
+  assert.doesNotMatch(outside, /ci\.yml/)
+  assert.match(outside, /From a community issue/)
+  assert.match(outside, /project\/pull\/99/)
   write('review.md', 'PASSING')
   run(false)
   write('review.md', 'PASS\nlooks good')

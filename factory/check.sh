@@ -7,12 +7,15 @@ image=mcr.microsoft.com/playwright:v$(pnpm exec playwright --version | cut -d" "
 docker pull "$image"
 # The container gets a throwaway copy, so a proposed test cannot rewrite this script, .git or
 # anything else the runner executes later. Read back only PNG files from it.
-copy=$(mktemp -d "$RUNNER_TEMP/tree.XXXXXX")
+# Every check starts from a new copy, because a test could change what the later ones run.
+copy=$RUNNER_TEMP/factory-tree
 trap 'rm -rf "$copy"' EXIT
-cp -a . "$copy"
 mkdir "$FACTORY_DIR/shots"
 limit=${CHECK_SECONDS:-240}
 for check in format:check lint test build test:e2e shots; do
+  rm -rf "$copy"
+  mkdir "$copy"
+  cp -a . "$copy"
   status=0
   timeout -k 10 "$limit" docker run --rm --name factory-check --network none --user "$(id -u):$(id -g)" --shm-size=1g \
     -v "$copy:/work" -w /work -v "$(dirname "$(dirname "$(command -v node)")"):/node:ro" \
