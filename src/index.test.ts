@@ -34,8 +34,9 @@ describe('shared SVGs', () => {
         {
           fields: {validation: (rule: {required: () => void}) => void}[]
           preview: {
-            prepare: (selection: {title: string; artwork: string}) => {
+            prepare: (selection: {title: string; artwork?: string}) => {
               title: string
+              subtitle?: string
               media: React.ReactElement
             }
           }
@@ -87,6 +88,17 @@ describe('shared SVGs', () => {
     }
     expect(document.getElementById('logo-gradient')).toBeNull()
     expect(document.getElementById('logo-title')).toBeNull()
+  })
+
+  it('says so when a shared asset has lost its drawing', () => {
+    const [, asset] = sharedTypes()
+    const {media, subtitle} = asset.preview.prepare({title: 'Brand mark'})
+    expect(subtitle).toBe('No SVG yet')
+    // Studio falls back to its document icon only when no media is given.
+    expect(media).toBeUndefined()
+    expect(asset.preview.prepare({title: 'Logo', artwork: fixture('logo.svg')}).subtitle).toBe(
+      undefined,
+    )
   })
 
   it('sanitizes the shared thumbnail', () => {

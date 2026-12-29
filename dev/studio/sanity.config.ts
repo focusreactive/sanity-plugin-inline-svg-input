@@ -53,7 +53,8 @@ const editableIcon = defineType({
     prepare({title, icon}) {
       return {
         title,
-        media: iconMedia(icon),
+        subtitle: icon ? undefined : 'No SVG yet',
+        media: icon ? iconMedia(icon) : undefined,
       }
     },
   },

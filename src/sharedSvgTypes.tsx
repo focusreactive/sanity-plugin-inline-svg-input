@@ -53,7 +53,9 @@ export const svgAsset = defineType({
     prepare({title, artwork}) {
       return {
         title,
-        media: <SharedSvgThumbnail artwork={artwork} />,
+        // Without a drawing Studio shows its own document icon, so the box never looks broken.
+        subtitle: artwork ? undefined : 'No SVG yet',
+        media: artwork ? <SharedSvgThumbnail artwork={artwork} /> : undefined,
       }
     },
   },
