@@ -5,13 +5,18 @@ import {tmpdir} from 'node:os'
 import {join, isAbsolute} from 'node:path'
 
 import {questionFor} from './answer.mjs'
+import {issueComments, limits, marks} from './community.mjs'
+import {comment, handToTeam, reserve} from './post.mjs'
+import * as texts from './texts.mjs'
 
 const {
   FACTORY_DIR: directory,
   GITHUB_REPOSITORY: repository,
   ISSUE_NUMBER: issue,
   GITHUB_RUN_ID: run,
+  AUTHOR_LOGIN: author,
 } = process.env
+const community = process.env.COMMUNITY === 'true'
 const decoder = new TextDecoder('utf8', {fatal: true, ignoreBOM: true})
 const limit = 2 ** 20
 
@@ -88,11 +93,15 @@ function command(program, args, input) {
 }
 
 function github(args, input) {
-  command('gh', [...args, '--repo', repository], input)
+  return command('gh', [...args, '--repo', repository], input).toString()
 }
 
 function git(...args) {
   return command('git', args).toString().trim()
+}
+
+function runPage() {
+  return 'https://github.com/' + repository + '/actions/runs/' + run
 }
 
 function plan() {
@@ -103,23 +112,52 @@ function plan() {
   }
   const content = report('plan.md')
   check(/^(PLAN|ASK|STOP)(?=\s|:|$)/.test(content), 'Invalid plan')
+  const build = () => writeFileSync(process.env.GITHUB_OUTPUT, 'verdict=build\n', {flag: 'a'})
+  if (community && content.startsWith('ASK')) {
+    // A question is the one text an agent writes for a stranger's issue, so it stays short.
+    check(content.length <= 4000, 'Question too long')
+    const asked = marks(issueComments(issue)).filter((one) => one.kind === 'ask').length
+    if (asked >= limits.questions) {
+      comment(texts.manyQuestions, 'stop')
+      handToTeam()
+      return
+    }
+  } else if (community) {
+    if (content.startsWith('STOP')) {
+      comment(texts.stopped('planning', runPage()), 'stop')
+      handToTeam()
+      return
+    }
+    check(content.startsWith('PLAN\n'), 'Invalid plan')
+    if (report('approved-by.txt') === 'team') comment(texts.building, 'plan')
+    else if (!reserve('plan', texts.building)) {
+      handToTeam()
+      return
+    }
+    build()
+    return
+  }
   let body = literal(content)
   if (content.startsWith('ASK')) {
     check(
       /\bA\b/i.test(content) && /\bB\b/i.test(content) && /pick|recommend|prefer/i.test(content),
       'Missing options or pick',
     )
-    body +=
-      '\n\nReply in a new issue comment with your choices, for example ' +
-      '“1 b, drop 3”.\n\n<!-- factory-ask:' +
+    check(author && /^[a-z\d][a-z\d-]{0,38}$/i.test(author), 'Invalid author')
+    body =
+      texts.ask(author) +
+      '\n\n' +
+      body +
+      '\n\n' +
+      texts.askEnd +
+      '\n\n<!-- factory-ask:' +
       run +
       ' -->'
   } else {
     body += '\n\n<!-- factory-plan -->'
   }
   github(['issue', 'comment', issue, '--body-file', '-'], body)
-  if (content.startsWith('PLAN\n') && process.env.GITHUB_OUTPUT)
-    writeFileSync(process.env.GITHUB_OUTPUT, 'verdict=build\n', {flag: 'a'})
+  if (content.startsWith('PLAN\n') && process.env.GITHUB_OUTPUT) build()
 }
 
 function changeTree() {
@@ -220,7 +258,10 @@ function draft() {
   const body = sections
     .map((section, index) => {
       if (index % 2) return '## ' + section
-      if (index === 0) return literal(section) + '\n\nCloses #' + issue
+      if (index === 0) {
+        const warning = community ? texts.communityWarning + '\n\n' : ''
+        return warning + literal(section) + '\n\nCloses #' + issue
+      }
       if (index === 4)
         return (
           literal(section) +
@@ -243,7 +284,7 @@ function draft() {
     proposal + ':refs/heads/' + branch,
     screenshots + ':refs/heads/evidence/' + branch,
   )
-  github(
+  const created = github(
     [
       'pr',
       'create',
@@ -259,7 +300,11 @@ function draft() {
     ],
     body,
   )
-  github(['workflow', 'run', 'ci.yml', '--ref', branch])
+  // CI runs the proposed code with a network. For a stranger's issue a person reads the diff first.
+  if (!community) github(['workflow', 'run', 'ci.yml', '--ref', branch])
+  const number = /\/pull\/(\d+)\s*$/.exec(created)?.[1]
+  check(number, 'Draft has no number')
+  comment(texts.draft('https://github.com/' + repository + '/pull/' + number), 'draft')
 }
 
 function publish() {

@@ -2,53 +2,44 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 
-// "1 b, drop 3", "1. b", "1) B." and a bare "B" are all answers.
+import {issueComments, marks, state} from './community.mjs'
+
+// "1 b, drop 3", "1. b", "1) B." and a bare "B" are all answers. Nothing else reaches an agent,
+// so an answer cannot carry instructions.
 function readable(body) {
   const parts = body.split(/[,\n]/).map((part) => part.trim())
   const answers = parts.filter(Boolean)
   return (
     answers.length > 0 &&
-    answers.every((part) => /^((\d+\s*[.):]?\s*)?[a-z]|drop\s+\d+)\.?$/i.test(part))
+    answers.length <= 20 &&
+    answers.every((part) => /^((\d{1,2}\s*[.):]?\s*)?[a-z]|drop\s+\d{1,2})\.?$/i.test(part))
   )
 }
 
 export function pendingQuestion(event, canWrite, comments) {
+  const {comment, issue} = event
   if (
     event.action !== 'created' ||
-    event.comment.user.type === 'Bot' ||
-    event.issue.pull_request ||
-    event.issue.state !== 'open' ||
-    !event.issue.labels.some((label) => label.name === 'factory') ||
-    !canWrite(event.comment.user.login)
+    comment.user.type === 'Bot' ||
+    issue.pull_request ||
+    issue.state !== 'open' ||
+    !issue.labels.some((label) => label.name === 'factory')
   )
     return undefined
-  const latest = comments().findLast(
-    (comment) =>
-      comment.user.login === 'github-actions[bot]' &&
-      /<!-- factory-(ask:\d+|plan) -->\s*$/.test(comment.body),
-  )
-  const run =
-    latest && latest.id < event.comment.id
-      ? latest.body.match(/<!-- factory-ask:(\d+) -->\s*$/)?.[1]
-      : undefined
-  return run && (readable(event.comment.body) ? run : 'unread')
+  const posted = comments()
+  const latest = state(posted)
+  if (latest?.kind !== 'ask' || latest.id > comment.id) return undefined
+  const isAuthor = Boolean(comment.user.id) && comment.user.id === issue.user?.id
+  const replied = (kind, value, after = 0) =>
+    marks(posted).some((one) => one.kind === kind && one.value === value && one.id > after)
+  if (!isAuthor && !canWrite(comment.user.login))
+    return replied('other', String(comment.user.id)) ? undefined : 'other'
+  if (readable(comment.body)) return latest.value
+  return replied('unread', undefined, latest.id) ? undefined : 'unread'
 }
 
 export function questionFor(event, canWrite) {
-  return pendingQuestion(event, canWrite, () =>
-    JSON.parse(
-      execFileSync(
-        'gh',
-        [
-          'api',
-          '--paginate',
-          '--slurp',
-          'repos/{owner}/{repo}/issues/' + event.issue.number + '/comments?per_page=100',
-        ],
-        {maxBuffer: 8000000},
-      ),
-    ).flat(),
-  )
+  return pendingQuestion(event, canWrite, () => issueComments(event.issue.number))
 }
 
 export function resume(event, canWrite) {
@@ -56,18 +47,31 @@ export function resume(event, canWrite) {
   const read = (name) => readFileSync(join(directory, name), 'utf8')
   const run = questionFor(event, canWrite)
   if (!run) return 'ignore'
-  if (run === 'unread') return 'unread'
-  execFileSync('gh', ['run', 'download', run, '-n', 'plan-' + event.issue.number, '-D', directory])
+  if (!/^\d+$/.test(run)) return run
+  try {
+    execFileSync('gh', [
+      'run',
+      'download',
+      run,
+      '-n',
+      'plan-' + event.issue.number,
+      '-D',
+      directory,
+    ])
+  } catch {
+    return 'restart'
+  }
   const authors = JSON.parse(read('authors.json'))
   writeFileSync(join(directory, 'question.txt'), run)
-  if (!authors.every(canWrite) || !read('plan.md').startsWith('ASK\n')) return 'copy'
+  const trusted = (login) => login === event.issue.user.login || canWrite(login)
+  if (!authors.every(trusted) || !read('plan.md').startsWith('ASK\n')) return 'restart'
   writeFileSync(
     join(directory, 'issue.md'),
     read('issue.md') +
       '\nPrevious question\n' +
       read('plan.md') +
-      '\nMaintainer answer\n' +
-      event.comment.body,
+      '\nAnswer\n' +
+      event.comment.body.trim(),
   )
   writeFileSync(
     join(directory, 'authors.json'),
