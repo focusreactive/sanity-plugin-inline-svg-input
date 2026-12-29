@@ -3,6 +3,7 @@ import {useEffect, useMemo, useRef, useState} from 'react'
 
 import {inspectSvg, sanitizeSvg} from './svg'
 import {geometryError, isolatedImage} from './svgDraft'
+import {motion, stillMarkup} from './svgPlayback'
 
 export const backdrop = {light: '#f6f7fa', dark: '#303641', neutral: '#858585'}
 type Contrast = keyof typeof backdrop
@@ -30,9 +31,12 @@ function imageSource(value: string) {
   return body.innerHTML
 }
 
-function source(value: string) {
+function source(value: string, still: boolean) {
   const isolated = /<(?:style|use)\b/i.test(value)
-  const markup = imageSource(value)
+  const clean = imageSource(value)
+  const frozen = still ? stillMarkup(clean) : clean
+  // A still without styles or reuse is set as innerHTML, so it goes through the sanitizer again.
+  const markup = still && !isolated ? sanitizeSvg(frozen) : frozen
   const documentRoot = new DOMParser().parseFromString(markup, 'image/svg+xml').documentElement
   const viewBox = documentRoot.getAttribute('viewBox')
   const dimensions =
@@ -55,10 +59,7 @@ function source(value: string) {
     dimensions[3] > 0 &&
     Boolean(inspectSvg(value)) &&
     !geometryError(value)
-  const moving =
-    /<(?:animate\w*|set|discard)\b|(?:animation|transition)(?:-[a-z-]+)?\s*:|@(?:-webkit-)?keyframes/i.test(
-      value,
-    )
+  const moving = motion.test(value)
   return {
     value,
     markup,
@@ -231,11 +232,12 @@ export function useSvgVisibility(
   value: string | undefined,
   thumbnail = false,
   background = 'Auto',
+  still = false,
 ) {
   const host = useRef<HTMLDivElement>(null)
   const input = useMemo(
-    () => (value && typeof DOMParser !== 'undefined' ? source(value) : null),
-    [value],
+    () => (value && typeof DOMParser !== 'undefined' ? source(value, still) : null),
+    [value, still],
   )
   const [result, setResult] = useState<{
     input: Source
@@ -296,7 +298,7 @@ export function useSvgVisibility(
       'data-svg-measured': current ? 'true' : undefined,
       'data-contrast': contrast,
     }
-    if (!input) return {host, attributes, markup: value ? sanitizeSvg(value) : ''}
+    if (!input) return {host, attributes, color, markup: value ? sanitizeSvg(value) : ''}
     const box = measurement?.box
     let markup = input.isolated ? '' : input.markup
     if (box && !input.isolated) markup = sanitizeSvg(drawing(input, '', box).outerHTML)
@@ -311,6 +313,7 @@ export function useSvgVisibility(
     return {
       host,
       attributes,
+      color,
       markup,
       image,
       sample,

@@ -8,6 +8,7 @@ import {optimizeSvg, withTextColor} from './svgActions'
 import {backgrounds, useSvgBackground} from './svgBackground'
 import {previewDraft} from './svgDraft'
 import {SvgEditor} from './SvgEditor'
+import {playbackImage, preparePlayback, unstyledMarkup, useReducedMotion} from './svgPlayback'
 import {backdrop, useSvgVisibility} from './svgVisibility'
 
 const Container = styled.div`
@@ -193,6 +194,7 @@ const Input = ({
     optimize: fieldOptions && 'optimize' in fieldOptions && fieldOptions.optimize === true,
     currentColor:
       fieldOptions && 'currentColor' in fieldOptions && fieldOptions.currentColor === true,
+    playback: Boolean(fieldOptions && 'playback' in fieldOptions && fieldOptions.playback === true),
   }
   const [editing, setEditing] = useState<{
     mode: 'edit' | 'editCode'
@@ -251,8 +253,56 @@ const Input = ({
     value,
     readOnly,
   )
-  const visibility = useSvgVisibility(editing ? undefined : displayed, false, background)
+  const visibility = useSvgVisibility(
+    editing ? undefined : displayed,
+    false,
+    background,
+    options.playback,
+  )
   const {warning, sample} = visibility
+  const animation = useMemo(
+    () => (options.playback && displayed ? preparePlayback(displayed) : null),
+    [options.playback, displayed],
+  )
+  const reducedMotion = useReducedMotion()
+  const plays = useRef(0)
+  const [playback, setPlayback] = useState<{
+    id: string
+    markup: string | undefined
+    play: number
+    blocked: boolean
+  } | null>(null)
+  // Cleared rather than hidden, so returning to an earlier drawing never resumes it.
+  if (
+    playback &&
+    (!options.playback ||
+      editing ||
+      playback.id !== id ||
+      playback.markup !== displayed ||
+      (reducedMotion && !playback.blocked))
+  )
+    setPlayback(null)
+  const playing = playback && !playback.blocked ? playback : null
+  const animationImage =
+    playing && animation?.kind === 'playable'
+      ? playbackImage(animation.root, visibility.color, playing.play)
+      : null
+  const [brokenStill, setBrokenStill] = useState<string>()
+  const unstyled = useMemo(
+    () =>
+      options.playback && displayed && brokenStill === displayed ? unstyledMarkup(displayed) : null,
+    [options.playback, displayed, brokenStill],
+  )
+  const playbackMessage =
+    animation?.kind === 'static'
+      ? 'No animation found in this SVG.'
+      : animation?.kind === 'unsupported'
+        ? "This animation can't play here. It may need a script, a click or a hover."
+        : reducedMotion
+          ? 'Playback is off because your system asks for reduced motion.'
+          : playback?.blocked
+            ? 'Playback was blocked. The still preview is shown.'
+            : null
   const surface = {...visibility.attributes, 'data-background': background, 'ref': visibility.host}
   useEffect(() => {
     if (focused) inputRef.current?.focus()
@@ -349,12 +399,48 @@ const Input = ({
     >
       {value && (
         <>
-          {visibility.image ? (
+          {animationImage ? (
             <Preview {...surface}>
-              <img alt="SVG preview" src={visibility.image} />
+              <img
+                key="playing"
+                alt="SVG animation"
+                src={animationImage}
+                onError={() => setPlayback(playing && {...playing, blocked: true})}
+              />
+            </Preview>
+          ) : unstyled !== null ? (
+            <Preview {...surface} dangerouslySetInnerHTML={{__html: unstyled}} />
+          ) : visibility.image ? (
+            <Preview {...surface}>
+              <img
+                key="still"
+                alt="SVG preview"
+                src={visibility.image}
+                onError={options.playback ? () => setBrokenStill(displayed) : undefined}
+              />
             </Preview>
           ) : (
             <Preview {...surface} dangerouslySetInnerHTML={{__html: visibility.markup}} />
+          )}
+          {animation?.kind === 'playable' && (
+            <Controls>
+              <button
+                type="button"
+                disabled={reducedMotion}
+                onClick={() =>
+                  setPlayback(
+                    playing ? null : {id, markup: displayed, play: ++plays.current, blocked: false},
+                  )
+                }
+              >
+                {playing ? 'Stop animation' : 'Play animation'}
+              </button>
+            </Controls>
+          )}
+          {animation && playbackMessage && (
+            <p>
+              <output>{playbackMessage}</output>
+            </p>
           )}
           {sample && (
             <Samples

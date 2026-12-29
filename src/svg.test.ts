@@ -62,6 +62,40 @@ describe('sanitizeSvg', () => {
   })
 })
 
+describe('sanitizeSvg for playback', () => {
+  const animated =
+    '<svg viewBox="0 0 10 10"><rect width="4" height="4"><animate attributeName="x" from="0" to="6" begin="1s" dur="2s" calcMode="linear" keyTimes="0;1"/></rect></svg>'
+
+  it('keeps SMIL motion and its timing only when asked', () => {
+    const animate = parse(sanitizeSvg(animated, {playback: true})).querySelector('animate')
+    for (const [name, value] of [
+      ['attributeName', 'x'],
+      ['from', '0'],
+      ['to', '6'],
+      ['begin', '1s'],
+      ['dur', '2s'],
+      ['calcMode', 'linear'],
+      ['keyTimes', '0;1'],
+    ])
+      expect(animate?.getAttribute(name)).toBe(value)
+    expect(parse(sanitizeSvg(animated)).querySelector('animate')).toBeNull()
+  })
+
+  it('still removes scripts, handlers, foreignObject and animation of links or handlers', () => {
+    const hostile = fixture('unsafe/hostile.svg').replace(
+      '</svg>',
+      '<a href="#safe" xml:base="https://example.invalid/">' +
+        '<set attributeName="href" to="javascript:alert(1)"/>' +
+        '<animate attributeName="xlink:href" values="javascript:alert(1)"/>' +
+        '<set attributeName="onclick" to="alert(1)"/></a></svg>',
+    )
+    const clean = sanitizeSvg(hostile, {playback: true})
+    expect(clean).not.toMatch(/<script|foreignObject|<iframe|javascript:|\son\w+=|xml:base/i)
+    expect(parse(clean).querySelector('set, animate')).toBeNull()
+    expect(parse(clean).querySelector('circle')).not.toBeNull()
+  })
+})
+
 describe('readSvgFile', () => {
   it('returns the file text exactly as uploaded, scripts included', async () => {
     const markup = fixture('unsafe/hostile.svg')
