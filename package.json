@@ -64,7 +64,8 @@
   },
   "dependencies": {
     "dompurify": "^3.5.1",
-    "isomorphic-dompurify": "2.26.0"
+    "isomorphic-dompurify": "2.26.0",
+    "svgo": "4.1.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

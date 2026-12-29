@@ -2,7 +2,9 @@ import {useEffect, useMemo, useRef, useState} from 'react'
 import {set, unset, type StringInputProps} from 'sanity'
 import {styled} from 'styled-components'
 
+import {formatComparison, formatSize, warningThreshold} from './fileSize'
 import {inspectSvg, readSvgFile, sanitizeSvg} from './svg'
+import {optimizeSvg, withTextColor} from './svgActions'
 
 const Container = styled.div`
   position: relative;
@@ -47,6 +49,15 @@ const Preview = styled.div`
   overflow: hidden;
   contain: paint;
 
+  &[data-background='Light'] {
+    background: white;
+    color: #171717;
+  }
+  &[data-background='Dark'] {
+    background: #171717;
+    color: white;
+  }
+
   > svg {
     width: 90%;
     height: 85%;
@@ -59,6 +70,10 @@ const Controls = styled.div`
   align-items: center;
   gap: 8px;
   padding: 12px;
+
+  output {
+    flex-basis: 100%;
+  }
 
   input {
     position: absolute;
@@ -84,6 +99,11 @@ const Controls = styled.div`
     background: color-mix(in srgb, currentColor 7%, transparent);
   }
 
+  button[aria-pressed='true'] {
+    background: var(--card-fg-color, #171717);
+    color: var(--card-bg-color, white);
+  }
+
   input:focus-visible + label,
   button:focus-visible {
     outline: 2px solid var(--card-focus-ring-color, currentColor);
@@ -101,13 +121,49 @@ const Controls = styled.div`
   }
 `
 
-export const InlineSvgInput = ({id, value, onChange, focused, readOnly}: StringInputProps) => {
+export const InlineSvgInput = ({
+  id,
+  value,
+  onChange,
+  focused,
+  readOnly,
+  schemaType,
+}: StringInputProps) => {
+  const fieldOptions = schemaType.options
+  const options = {
+    optimize: fieldOptions && 'optimize' in fieldOptions && fieldOptions.optimize === true,
+    currentColor:
+      fieldOptions && 'currentColor' in fieldOptions && fieldOptions.currentColor === true,
+  }
+  const [background, setBackground] = useState('Studio')
+  const [comparison, setComparison] = useState<{
+    id: string
+    original: string
+    markup: string
+    bytes: number
+  } | null>(null)
+  if (
+    comparison &&
+    (comparison.id !== id ||
+      comparison.original !== value ||
+      readOnly ||
+      options?.optimize !== true)
+  )
+    setComparison(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const revision = useRef(0)
   const [error, setError] = useState<{id: string; value?: string; message: string} | null>(null)
   if (error && (error.id !== id || error.value !== value || readOnly)) setError(null)
   const metadata = useMemo(() => (value ? inspectSvg(value) : null), [value])
-  const preview = useMemo(() => (value ? sanitizeSvg(value) : ''), [value])
+  const textColor = useMemo(
+    () =>
+      value && metadata && !readOnly && options?.currentColor === true
+        ? withTextColor(value)
+        : null,
+    [value, metadata, readOnly, options?.currentColor],
+  )
+  const displayed = comparison?.markup ?? value
+  const preview = useMemo(() => (displayed ? sanitizeSvg(displayed) : ''), [displayed])
 
   useEffect(() => {
     if (focused) inputRef.current?.focus()
@@ -115,9 +171,10 @@ export const InlineSvgInput = ({id, value, onChange, focused, readOnly}: StringI
 
   useEffect(() => {
     revision.current++
-  }, [id, value, readOnly])
+  }, [id, value, readOnly, options?.optimize])
 
   const applyMarkup = (markup: string) => {
+    setComparison(null)
     if (!inspectSvg(markup)) {
       setError({
         id,
@@ -163,7 +220,98 @@ export const InlineSvgInput = ({id, value, onChange, focused, readOnly}: StringI
         applyMarkup(event.clipboardData.getData('text/plain'))
       }}
     >
-      {value && <Preview dangerouslySetInnerHTML={{__html: preview}} />}
+      {value && (
+        <>
+          <Preview data-background={background} dangerouslySetInnerHTML={{__html: preview}} />
+          <Controls
+            as="fieldset"
+            style={{border: 0, margin: 0, minWidth: 0}}
+            aria-label="Preview background"
+          >
+            {['Studio', 'Light', 'Dark'].map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                aria-pressed={background === choice}
+                onClick={() => setBackground(choice)}
+              >
+                {choice}
+              </button>
+            ))}
+          </Controls>
+          {metadata && !readOnly && (options?.optimize === true || textColor) && (
+            <Controls>
+              {comparison ? (
+                <>
+                  <output>
+                    {comparison.bytes < metadata.bytes
+                      ? formatComparison(metadata.bytes, comparison.bytes)
+                      : 'No smaller version available.'}
+                  </output>
+                  {comparison.bytes < metadata.bytes && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        revision.current++
+                        applyMarkup(comparison.markup)
+                      }}
+                    >
+                      Use smaller version
+                    </button>
+                  )}
+                  <button type="button" onClick={() => setComparison(null)}>
+                    Keep original
+                  </button>
+                </>
+              ) : (
+                <>
+                  {options?.optimize === true && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const request = ++revision.current
+                        setError(null)
+                        const original = {id, original: value, markup: value, bytes: metadata.bytes}
+                        try {
+                          const markup = await optimizeSvg(value)
+                          if (request !== revision.current) return
+                          const result = inspectSvg(markup)
+                          if (inputRef.current)
+                            setComparison(
+                              result && result.bytes < metadata.bytes
+                                ? {...original, markup, bytes: result.bytes}
+                                : original,
+                            )
+                        } catch {
+                          if (request === revision.current && inputRef.current)
+                            setError({
+                              id,
+                              value,
+                              message: 'Could not optimize this SVG. Try again.',
+                            })
+                        }
+                      }}
+                    >
+                      Optimize SVG
+                    </button>
+                  )}
+                  {textColor && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        revision.current++
+                        applyMarkup(textColor)
+                      }}
+                    >
+                      Use text color
+                    </button>
+                  )}
+                </>
+              )}
+            </Controls>
+          )}
+        </>
+      )}
       <Controls>
         <input
           accept=".svg"
@@ -181,7 +329,12 @@ export const InlineSvgInput = ({id, value, onChange, focused, readOnly}: StringI
         <label htmlFor={id}>{value ? 'Replace SVG' : 'Upload SVG'}</label>
         {metadata && (
           <span>
-            {metadata.bytes} bytes{metadata.dimensions && ', ' + metadata.dimensions}
+            {[
+              comparison && comparison.bytes < metadata.bytes ? null : formatSize(metadata.bytes),
+              metadata.dimensions,
+            ]
+              .filter(Boolean)
+              .join(', ')}
           </span>
         )}
         {value && (
@@ -202,10 +355,10 @@ export const InlineSvgInput = ({id, value, onChange, focused, readOnly}: StringI
       </Controls>
       {!readOnly && <p id={id + '-hint'}>Drop an SVG file here or paste SVG markup.</p>}
       {error && <p role="alert">{error.message}</p>}
-      {metadata && metadata.bytes > 100 * 1024 && (
+      {metadata && metadata.bytes > warningThreshold && (
         <p>
-          Over 100 KiB. Consider optimizing this SVG because each query that includes this field
-          returns the full markup.
+          Over {formatSize(warningThreshold)}. Consider optimizing this SVG because each query that
+          includes this field returns the full markup.
         </p>
       )}
     </Container>
