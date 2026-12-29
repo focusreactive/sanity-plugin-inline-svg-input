@@ -34,6 +34,9 @@ The tooling needs Node 24 (`.nvmrc`). Under Node 22 oxlint refuses its TypeScrip
 | `pnpm build`                        | `plugin-kit verify-package`, then `pkg-utils build --strict --check`       |
 | `pnpm dev:harness`                  | the harness on http://localhost:5179                                       |
 | `pnpm dev:studio`                   | the dev Studio on http://localhost:3333 (needs `SANITY_STUDIO_PROJECT_ID`) |
+| `node dev/studio/reset.mjs`         | put the test dataset back to a clean state, with the SVG library in it     |
+
+Reset the test dataset with `node dev/studio/reset.mjs` when you start a feature an editor can see, and again before you give the Studio to a person to try, because old test documents hide what the feature does. Do not reset while a person is trying the Studio, because it deletes what they made. If a feature adds a document type or needs an example of its own, add both to `reset.mjs` in the same pull request.
 
 Before calling work done, run `pnpm lint`, `pnpm test` and `pnpm build`. After a change an editor can see, also run `pnpm shots` and look at the 1440 and 420 wide screenshots in both colour schemes. `e2e/README.md` has the one-time setup for real-Studio shots.
 
