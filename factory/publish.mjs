@@ -28,10 +28,10 @@ function check(valid, message) {
 // Hidden files are on the list because tools read configs such as .oxlintrc.json in any folder.
 // Agents read many Markdown names (AGENTS.override.md, GEMINI.md), so only known ones pass.
 export const protectedFile = (name) =>
-  /(^|\/)(\.[^/]*|package[\w.-]*\.(json|ya?ml)|pnpm-[\w-]+\.yaml|yarn\.lock|[tj]sconfig[\w.-]*\.json|[^/]*\.config\.[^/]+)$/i.test(
+  /(^|\/)(\.[^/]*|package[\w.-]*\.(json5?|ya?ml)|pnpm-[\w-]+\.yaml|yarn\.lock|[tj]sconfig[\w.-]*\.json|[^/]*\.config\.[^/]+)$/i.test(
     name,
   ) ||
-  (/\.mdx?$/i.test(name) && !/(^|\/)(README|ARTWORK)\.md$/.test(name))
+  (/\.(mdx?|markdown|mdown|mkdn?)$/i.test(name) && !/(^|\/)(README|ARTWORK)\.md$/.test(name))
 
 export function buildSections(build) {
   check(
@@ -117,7 +117,10 @@ function plan() {
   const build = () => writeFileSync(process.env.GITHUB_OUTPUT, 'verdict=build\n', {flag: 'a'})
   if (community && content.startsWith('ASK')) {
     // A question is the one text an agent writes for a stranger's issue, so it stays short.
-    check(content.length <= 4000 && content.split('\n').length <= 60, 'Question too long')
+    check(
+      content.length <= 4000 && content.split(/[\r\n\u2028\u2029]/).length <= 60,
+      'Question too long',
+    )
     const asked = marks(issueComments(issue)).filter((one) => one.kind === 'ask').length
     if (asked >= limits.questions) {
       comment(texts.manyQuestions, 'stop')
@@ -243,6 +246,13 @@ function evidence() {
   return {images, tree: git('write-tree')}
 }
 
+// GitHub refuses a long description, and by now the whole run is paid for.
+function excerpt(content) {
+  const characters = 4000
+  if (content.length <= characters) return content
+  return content.slice(0, characters) + '\n[cut here, the run keeps the full text in issue.md]'
+}
+
 function draft() {
   const review = report('review.md')
   check(/^PASS(?:\n|$)/.test(review), 'Review did not pass')
@@ -264,9 +274,7 @@ function draft() {
         ')',
     )
     .join('\n\n')
-  const approved = community
-    ? literal(text(read('issue.md', limit)).slice(0, limits.characters))
-    : ''
+  const approved = community ? literal(excerpt(text(read('issue.md', limit)))) : ''
   const body = sections
     .map((section, index) => {
       if (index % 2) return '## ' + section

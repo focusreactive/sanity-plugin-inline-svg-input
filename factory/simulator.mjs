@@ -62,7 +62,8 @@ if (args[0] === 'run' && args[1] === 'download') {
   const issue = Number(/issues\\/(\\d+)\\//.exec(target)?.[1])
   if (target === 'graphql') {
     const time = (value) => value && {createdAt: value}
-    const labeled = [{label: {name: 'other'}, ...time(store.edited)}, {label: {name: 'factory'}, ...time(store.labeled)}]
+    const labeled = [{label: {name: 'other'}, ...time(store.edited)}, {label: {name: 'factory'}, actor: {login: 'writer'}, ...time(store.labeled)},
+      {label: {name: 'factory'}, actor: {login: 'github-actions'}, ...time(store.botLabeled)}]
     print({data: {repository: {issue: {
       lastEditedAt: store.edited,
       renamed: {nodes: []},

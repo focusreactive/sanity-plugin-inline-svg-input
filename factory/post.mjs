@@ -77,7 +77,9 @@ const actions = {
     if (!Object.hasOwn(texts.reply, name)) throw new Error('Unknown reply')
     comment(
       texts.reply[name],
-      {other: 'other:' + process.env.COMMENTER_ID, unread: 'unread'}[name] ?? 'note',
+      // "stop" closes the question, so the same reply cannot be asked for again.
+      {other: 'other:' + process.env.COMMENTER_ID, unread: 'unread', restart: 'stop'}[name] ??
+        'note',
     )
   },
   stopped() {

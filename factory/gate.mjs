@@ -25,23 +25,26 @@ export function authorize(event, canWrite, times) {
   return 'start'
 }
 
-function readTimes(number) {
+function readTimes({issue, sender}) {
   const [owner, name] = process.env.GITHUB_REPOSITORY.split('/')
   const found = JSON.parse(
     gh([
       'api',
       'graphql',
       '-F',
-      'number=' + number,
+      'number=' + issue.number,
       '-f',
       'owner=' + owner,
       '-f',
       'name=' + name,
       '-f',
-      'query=query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){lastEditedAt renamed:timelineItems(last:1,itemTypes:[RENAMED_TITLE_EVENT]){nodes{... on RenamedTitleEvent{createdAt}}} labeled:timelineItems(last:50,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt label{name}}}}}}}',
+      'query=query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){lastEditedAt renamed:timelineItems(last:1,itemTypes:[RENAMED_TITLE_EVENT]){nodes{... on RenamedTitleEvent{createdAt}}} labeled:timelineItems(last:50,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt label{name} actor{login}}}}}}}',
     ]),
   ).data.repository.issue
-  const label = found.labeled.nodes.findLast((one) => one.label.name === 'factory')
+  const label = found.labeled.nodes.findLast(
+    // The factory sets this label too, and that is no approval.
+    (one) => one.label.name === 'factory' && one.actor?.login === sender.login,
+  )
   const edits = [found.lastEditedAt, found.renamed.nodes[0]?.createdAt].filter(Boolean)
   return {
     edited: Math.max(0, ...edits.map((time) => Date.parse(time))),
@@ -73,8 +76,7 @@ if (import.meta.main) {
   const {issue} = event
   let decision
   if (event.comment) decision = resume(event, canWrite)
-  else if (event.action === 'labeled')
-    decision = authorize(event, canWrite, () => readTimes(issue.number))
+  else if (event.action === 'labeled') decision = authorize(event, canWrite, () => readTimes(event))
   else {
     decision = community(event, {
       canWrite,

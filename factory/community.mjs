@@ -113,7 +113,7 @@ export function community(event, {canWrite, comments, judged}) {
 
 function eventRuns(...filter) {
   const runs = []
-  // GitHub lists at most 1000.
+  // GitHub lists at most 1000, so a list that long may leave some out.
   for (let page = 1; page <= 10; page += 1) {
     const found = lines(
       gh([
@@ -137,19 +137,23 @@ function eventRuns(...filter) {
     runs.push(...found)
     if (found.length < 100) break
   }
-  return runs.filter(
+  const earlier = runs.filter(
     (run) =>
       run.number < Number(process.env.GITHUB_RUN_NUMBER) &&
       /^Factory issue \d+ (opened|edited)$/.test(run.title),
   )
+  return {earlier, isFull: runs.length >= 1000}
 }
 
 // Every run is in GitHub's own list with a rising number, so runs that start together still agree
 // on who came first, and nobody can remove an entry.
 export function judgedToday(sender, canWrite) {
-  const own = eventRuns('-f', 'actor=' + sender.login).length
+  const own = eventRuns('-f', 'actor=' + sender.login).earlier.length
   if (own >= limits.judged.person) return {person: own, everybody: 0}
-  const people = Map.groupBy(eventRuns(), (run) => run.id)
+  const {earlier, isFull} = eventRuns()
+  // More than 1000 in a day is a flood. Then nobody is judged, and the team can still start runs.
+  if (isFull) return {person: own, everybody: Infinity}
+  const people = Map.groupBy(earlier, (run) => run.id)
   let everybody = 0
   for (const runs of people.values()) {
     if (everybody >= limits.judged.everybody) break

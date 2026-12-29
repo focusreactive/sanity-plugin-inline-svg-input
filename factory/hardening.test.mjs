@@ -171,6 +171,8 @@ test('3: instruction files, manifests and tool configs are refused at any depth'
     'src/AGENTS.override.md',
     'test/GEMINI.md',
     'src/package.yaml',
+    'src/package.json5',
+    'src/notes.markdown',
   ]) {
     const {result, saved} = stage(context, 'build', {claude: builds(file, 'hello')})
     assert.notEqual(result.status, 0, file)

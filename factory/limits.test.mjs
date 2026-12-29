@@ -31,11 +31,13 @@ test('one person uses up only their own share, and a deleted account stops nobod
   const {happen, change, store} = world(context)
   const actor = {id: 77, login: 'deleted', type: 'User'}
   const title = 'Factory issue 9 edited'
-  const runs = Array.from({length: 1500}, () => ({run_number: 0, display_title: title, actor}))
+  const runs = Array.from({length: 900}, () => ({run_number: 0, display_title: title, actor}))
   change({runs})
   assert.equal(happen(opened(newIssue())).decision, 'judge')
   assert.equal(happen(edited(newIssue({number: 9, user: actor}))).decision, 'ignore')
   assert.equal(store().comments.length, 1)
+  change({runs: [...runs, ...runs]})
+  assert.equal(happen(opened(newIssue({number: 6}))).decision, 'limit')
 })
 
 test('two runs that take the last place at once leave only one start', (context) => {

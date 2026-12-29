@@ -44,6 +44,9 @@ test('an approval covers only the text the person could read', (context) => {
   // The label waited in the queue for longer than the ten minutes.
   change({edited: ago(12), approved: ago(11)})
   assert.equal(happen(labeled(newIssue())).decision, 'changed')
+  // The label the factory sets itself is no approval.
+  change({botLabeled: ago(0)})
+  assert.equal(happen(labeled(newIssue())).decision, 'changed')
   change({edited: ago(60), approved: ago(11), newer: {title: 'Swapped', body: 'x'}})
   assert.equal(happen(labeled(newIssue())).decision, 'changed')
   change({newer: undefined})
@@ -67,6 +70,7 @@ test('an answer after an edit nobody judged starts nothing', (context) => {
   happen(opened(issue), {judge: 'GO bug', plan: question})
   issue.body = 'A different request'
   assert.equal(happen(say(people.author, 'b', issue)).decision, 'restart')
+  assert.equal(happen(say(people.author, 'b', issue)).decision, 'ignore')
 })
 
 test('team issues are never judged and an unknown verdict means wait', (context) => {
