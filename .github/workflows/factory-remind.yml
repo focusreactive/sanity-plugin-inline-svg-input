@@ -9,7 +9,7 @@ permissions:
 jobs:
   remind:
     if: github.repository == 'focusreactive/sanity-plugin-inline-svg-input'
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     permissions:
       contents: read
