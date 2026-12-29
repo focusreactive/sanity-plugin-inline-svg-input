@@ -1,6 +1,6 @@
 import {useLayoutEffect} from 'react'
 import type {PreviewProps} from 'sanity'
-import {css, styled} from 'styled-components'
+import {styled} from 'styled-components'
 
 import {InlineSvgPreviewComponent} from './InlineSvgPreviewComponent'
 import {backdrop, useSvgVisibility, prepareThumbnail} from './svgVisibility'
@@ -8,6 +8,7 @@ import {backdrop, useSvgVisibility, prepareThumbnail} from './svgVisibility'
 const Container = styled.div`
   display: flex;
   align-items: center;
+  gap: 8px;
   box-sizing: border-box;
 
   * {
@@ -15,21 +16,28 @@ const Container = styled.div`
   }
 `
 
-const IconStyle = css`
+const IconSlot = styled.div`
   width: 35px;
   height: 35px;
-  margin-right: 8px;
   flex-shrink: 0;
 `
 
 const Icon = styled.div`
   padding: 2px;
   overflow: hidden;
-  ${IconStyle}
-`
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
 
-const IconStub = styled.div`
-  ${IconStyle}
+  /* Studio gives SVGs inside list media the dimensions of a toolbar icon. */
+  & > img,
+  & > [data-inline-svg-preview] > svg {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none;
+    max-height: none;
+  }
 `
 
 const Title = styled.span<{$empty?: boolean}>`
@@ -99,7 +107,7 @@ export const InlineSvgPreviewItem = ({
 
   return (
     <Container>
-      {icon ? <SvgThumbnail icon={icon} /> : <IconStub />}
+      <IconSlot>{icon && <SvgThumbnail icon={icon} />}</IconSlot>
 
       <TextContainer>
         {title ? <Title>{title}</Title> : <Title $empty>Untitled</Title>}

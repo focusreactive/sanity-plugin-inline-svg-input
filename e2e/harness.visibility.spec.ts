@@ -96,3 +96,31 @@ test('a failed pixel read leaves the Studio background and stored drawing alone'
   await expect(field.locator('svg')).toHaveAttribute('viewBox', '0 0 100 100')
   await expect(page.getByTestId('stored-value')).toHaveJSProperty('textContent', source)
 })
+
+test('a thumbnail fills the Studio media slot despite the default icon size', async ({page}) => {
+  await page.goto('/?value=logo')
+  const thumbnail = page.getByTestId('array-preview').locator('[data-svg-thumbnail]').first()
+  await expect(thumbnail).toHaveAttribute('data-svg-measured', 'true')
+  await page.addStyleTag({
+    content:
+      '.media {display:flex;align-items:center;justify-content:center;width:33px;height:33px;overflow:hidden} .media svg {width:16px;height:16px;max-width:16px;max-height:16px}',
+  })
+  const sizes = await thumbnail.evaluate((element) => {
+    const slot = document.createElement('div')
+    slot.className = 'media'
+    document.body.append(slot)
+    slot.append(element.cloneNode(true))
+    const bounds = slot.getBoundingClientRect()
+    return [slot.firstElementChild!, slot.querySelector('svg')!].map((child) => {
+      const box = child.getBoundingClientRect()
+      return [
+        box.width,
+        box.height,
+        box.x - bounds.x + (box.width - bounds.width) / 2,
+        box.y - bounds.y + (box.height - bounds.height) / 2,
+      ]
+    })
+  })
+  expect(sizes[0]).toEqual([33, 33, 0, 0])
+  expect(sizes[1]).toEqual([29, 29, 0, 0])
+})
