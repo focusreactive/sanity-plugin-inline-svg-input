@@ -57,21 +57,43 @@ it('never lets a drawing take a name from the page around it', () => {
   expect(container.querySelectorAll('#logo')).toHaveLength(1)
 })
 
+const css = (declaration: string) => `style="${declaration}"`
 it.each([
   ['fill="url(#a)"', 'fill="url(#x-0)"'],
   [`fill="url( '#a' ) red"`, 'fill="url(#x-0) red"'],
-  ['fill=\'url("#a")\'', 'fill="url(#x-0)"'],
-  ['style="mask: url(#a); filter: url(#my.b)"', 'style="mask: url(#x-0); filter: url(#x-1)"'],
-  ['style="filter: url(#my\\.b) url(#a)"', 'style="filter: url(#x-1) url(#x-0)"'],
+  [`fill='url("#a")'`, 'fill="url(#x-0)"'],
+  [css('mask: url(#a); filter: url(#my.b)'), css('mask: url(#x-0); filter: url(#x-1)')],
+  [css('filter: url(#my\\.b) url(#a)'), css('filter: url(#x-1) url(#x-0)')],
   ['mask="url(#%61)"', 'mask="url(#x-0)"'],
   ['aria-labelledby="a  my.b other"', 'aria-labelledby="x-0  x-1 other"'],
+  // SVGO writes a quoted name without its quotes, and then escapes what is special in it.
+  [css("fill:url('#Fill (1)')"), css('fill:url(#x-2)')],
+  [css('fill:url(#Fill\\ \\(1\\))'), css('fill:url(#x-2)')],
+  [css('fill:url(#Fill\\20 \\(1\\)) red'), css('fill:url(#x-2) red')],
+  ['fill="url(#Fill%20%281%29)"', 'fill="url(#x-2)"'],
+  [css('fill:url(#\\31 st)'), css('fill:url(#x-3)')],
+  [css("fill:url('#\\31 st')"), css('fill:url(#x-3)')],
+  [css('fill:url(#a'), css('fill:url(#x-0)')],
   // Neither a color nor a name the file does not have.
   ['fill="#a11" stroke="#a"', 'fill="#a11" stroke="#a"'],
   ['fill="url(#missing)" mask="url(#%)"', 'fill="url(#missing)" mask="url(#%)"'],
 ])('follows the call %s', (call, expected) => {
-  const named = '<linearGradient id="a"></linearGradient><mask id="my.b"></mask>'
-  expect(withOwnIds(`<svg>${named}<path ${call}></path></svg>`, 'x')).toBe(
-    `<svg><linearGradient id="x-0"></linearGradient><mask id="x-1"></mask><path ${expected}></path></svg>`,
+  const named = (names: string[]) =>
+    names.map((name) => `<linearGradient id="${name}"></linearGradient>`).join('')
+  expect(
+    withOwnIds(`<svg>${named(['a', 'my.b', 'Fill (1)', '1st'])}<path ${call}></path></svg>`, 'x'),
+  ).toBe(`<svg>${named(['x-0', 'x-1', 'x-2', 'x-3'])}<path ${expected}></path></svg>`)
+})
+
+it('keeps every name when it cannot read a call, because a blank drawing is worse', () => {
+  const odd = `<svg><mask id="a"></mask><path style="mask:url('#a" fill="url(#a)"></path></svg>`
+  expect(withOwnIds(odd, 'x')).toBe(odd)
+})
+
+it('lets the first of two elements with one name win, as a browser does', () => {
+  const twice = '<svg><mask id="a"></mask><mask id="a"></mask><path mask="url(#a)"></path></svg>'
+  expect(withOwnIds(twice, 'x')).toBe(
+    '<svg><mask id="x-0"></mask><mask id="x-1"></mask><path mask="url(#x-0)"></path></svg>',
   )
 })
 

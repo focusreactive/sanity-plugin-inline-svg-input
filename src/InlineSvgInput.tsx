@@ -247,7 +247,7 @@ const Input = ({
     [repaired],
   )
   const displayed = pending?.markup ?? comparison?.markup ?? value
-  const {background, setBackground, carryBackground, failed} = useSvgBackground(
+  const {background, setBackground, carryBackground, returnBackground, failed} = useSvgBackground(
     backgroundClient,
     value,
     readOnly,
@@ -340,7 +340,7 @@ const Input = ({
     revision.current++
   }, [id, value, readOnly, options?.optimize])
 
-  const applyMarkup = (markup: string, source: 'edit' | 'replacement') => {
+  const applyMarkup = (markup: string, source: 'edit' | 'original' | 'replacement') => {
     setComparison(null)
     setPending(null)
     if (!inspectSvg(markup)) {
@@ -350,6 +350,7 @@ const Input = ({
     setError(null)
     if (markup !== value) setApplied(null)
     if (source === 'edit') carryBackground(markup)
+    else if (source === 'original') returnBackground(markup)
     onChange(set(markup))
   }
 
@@ -611,9 +612,7 @@ const Input = ({
             onClick={() => {
               revision.current++
               returnFocus.current = last.origin
-              // The original has its own saved background. One that could not be saved exists only
-              // here, so it stays.
-              applyMarkup(last.original, failed ? 'edit' : 'replacement')
+              applyMarkup(last.original, 'original')
             }}
           >
             Restore original

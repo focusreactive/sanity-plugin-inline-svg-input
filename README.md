@@ -169,7 +169,7 @@ export function PageLogo({logo}: {logo: string | null}) {
 }
 ```
 
-Studio keeps the IDs of every drawing apart, so two logos can use the same name for a gradient, a mask or a clip path. The inline preview component scopes gradient, title and description IDs to each copy, including on the server. Give independent React roots distinct `identifierPrefix` values and reuse each prefix during hydration. Use ordinary local references such as `url(#logo-gradient)`. Embedded styles require browser support for CSS `@scope`. Ordinary class rules are scoped, but global at-rules, CSS ID selectors and escaped references are outside this support.
+The field, `InlineSvgPreviewItem` and the shared thumbnails keep the IDs of every drawing apart, so two logos can use the same name for a gradient, a mask or a clip path. `InlineSvgPreviewComponent` scopes gradient, title and description IDs to each copy, including on the server. Masks, clip paths and filters need names of their own there. Give independent React roots distinct `identifierPrefix` values and reuse each prefix during hydration. Use ordinary local references such as `url(#logo-gradient)`. Embedded styles require browser support for CSS `@scope`. Ordinary class rules are scoped, but global at-rules, CSS ID selectors and escaped references are outside this support.
 
 ## Preview
 

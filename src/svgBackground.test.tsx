@@ -205,29 +205,60 @@ it('restores the original with its own background and writes nothing to it', asy
   expect(client.createOrReplace.mock.calls.map(([saved]) => saved._id)).not.toContain(identifier)
 })
 
-it('keeps a choice that could not be saved when the original comes back', async () => {
-  client.createOrReplace.mockRejectedValue(new Error('denied'))
+/** Applies a change with the background as it is, then the steps, then brings the original back. */
+async function restore(between?: () => Promise<void>) {
   vi.stubGlobal('crypto', webcrypto)
-  const onChange = vi.fn()
   const props = {
     value,
-    onChange,
+    onChange: vi.fn(),
     schemaType: {options: {editCode: true}},
     renderDefault: vi.fn(),
   } as unknown as StringInputProps
   const view = render(<InlineSvgInput {...props} />)
-  select('Dark')
-  await screen.findByText(/background not saved/)
+  const saved = client.getDocument.getMockImplementation()
+  if (saved) await screen.findByRole('button', {name: 'Light', pressed: true})
+  else select('Dark')
+  if (!saved) await screen.findByText(/background not saved/)
   select('Edit code')
   const next = '<svg><circle r="3"/></svg>'
   fireEvent.change(screen.getByLabelText('SVG code'), {target: {value: next}})
   select('Apply')
   view.rerender(<InlineSvgInput {...props} value={next} />)
+  await between?.()
   await screen.findByText(/background not saved/)
+  client.createOrReplace.mockClear()
   select('Restore original')
   view.rerender(<InlineSvgInput {...props} />)
-  await screen.findByText(/background not saved/)
+}
+const onlyOriginal = async (id: string) => (id === identifier ? {background: 'Light'} : null)
+
+it('keeps a choice that could not be saved when the original has none of its own', async () => {
+  client.createOrReplace.mockRejectedValue(new Error('denied'))
+  await restore()
+  await waitFor(() => expect(client.getDocument).toHaveBeenCalledWith(identifier))
+  expect(screen.getByText(/background not saved/)).toBeTruthy()
   expect(screen.getByRole('button', {name: 'Dark', pressed: true})).toBeTruthy()
+  expect(client.createOrReplace).not.toHaveBeenCalled()
+})
+
+it('returns to the saved background of the original after a failed choice for the new file', async () => {
+  client.getDocument.mockImplementation(onlyOriginal)
+  await restore(async () => {
+    await waitFor(() => expect(client.createOrReplace).toHaveBeenCalledOnce())
+    client.createOrReplace.mockRejectedValue(new Error('offline'))
+    select('Dark')
+  })
+  await screen.findByText('Light background saved for everyone')
+  expect(client.createOrReplace).not.toHaveBeenCalled()
+})
+
+it('does not warn about the original when only the copy for the new file failed', async () => {
+  client.getDocument.mockImplementation(onlyOriginal)
+  client.createOrReplace.mockRejectedValue(new Error('denied'))
+  await restore()
+  await screen.findByText('Light background saved for everyone')
+  expect(screen.queryByText(/not saved/)).toBeNull()
+  expect(client.createOrReplace).not.toHaveBeenCalled()
 })
 
 it.each(['upload', 'paste', 'drop'])('loads the replacement background on %s', async (source) => {

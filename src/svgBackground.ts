@@ -27,6 +27,8 @@ export function useSvgBackground(
     background: Background
     failed?: boolean
     editedValue?: string
+    /** The edited value can have a saved background of its own, which then wins. */
+    reload?: boolean
     localChoice?: boolean
   }>({client, value, readOnly, background: 'Auto'})
   const revision = useRef(0)
@@ -38,7 +40,7 @@ export function useSvgBackground(
       value,
       readOnly,
       background: inherited ? state.background : 'Auto',
-      localChoice: Boolean(inherited),
+      localChoice: Boolean(inherited) && !state.reload,
       failed: inherited ? state.failed : false,
     })
   }
@@ -80,6 +82,12 @@ export function useSvgBackground(
     persist(editedValue, state.background)
   }
 
+  /** The original has its own saved background. One that could not be saved exists only here. */
+  function returnBackground(original: string) {
+    if (state.failed && state.background !== 'Auto')
+      setState({...state, editedValue: original, reload: true})
+  }
+
   function persist(target: string | undefined, background: Background) {
     if (!client || !target || readOnly) return
     // Serialize rapid choices so a slow write cannot undo a later reset.
@@ -106,5 +114,11 @@ export function useSvgBackground(
       if (writes.get(target) === pending) writes.delete(target)
     })
   }
-  return {background: state.background, setBackground, carryBackground, failed: state.failed}
+  return {
+    background: state.background,
+    setBackground,
+    carryBackground,
+    returnBackground,
+    failed: state.failed,
+  }
 }
