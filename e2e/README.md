@@ -14,6 +14,8 @@ pnpm shots               # only the screenshot tests
 SHOTS_DIR=/some/folder pnpm shots   # write the PNGs somewhere else
 ```
 
+The harness uses port 5179. If another program holds it, set `HARNESS_PORT` to a free one, for the Studio tests too.
+
 Screenshots land in `e2e/screenshots/` by default (ignored by git). They are for a person to look at, not compared against a baseline.
 
 ## One-time setup for real-Studio shots

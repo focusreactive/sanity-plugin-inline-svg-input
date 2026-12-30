@@ -1,6 +1,7 @@
 import {defineConfig, devices} from '@playwright/test'
 
-const harnessUrl = 'http://localhost:5179'
+// Another program can hold the usual port, and then not even the Studio tests start.
+const harnessUrl = `http://localhost:${process.env.HARNESS_PORT ?? 5179}`
 
 // The real-Studio project needs a Sanity test project and a session token. Without them only
 // the harness project runs. See e2e/README.md for the one-time setup.
