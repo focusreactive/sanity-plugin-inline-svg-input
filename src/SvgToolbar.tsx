@@ -30,6 +30,9 @@ const Bar = styled.fieldset`
     border: 0;
   }
 
+  > button {
+    flex: none;
+  }
   input[type='file'] {
     position: absolute;
     width: 1px;
@@ -56,6 +59,11 @@ const Divider = styled.i`
   height: 17px;
   margin: 0 4px;
   background: var(--card-border-color, currentColor);
+
+  /* It keeps its width, because the tools are counted by the room beside it. */
+  &[data-off] {
+    visibility: hidden;
+  }
 `
 
 /* Both words lie in one cell, so the button is as wide as the longer one and nothing beside it
@@ -227,7 +235,7 @@ export function SvgToolbar({
               </Tip>
             ))}
           </Swatches>
-          {inBar.length > 0 && fit > 0 && <Divider />}
+          {inBar.length > 0 && <Divider data-off={fit > 0 ? undefined : ''} />}
           <Row ref={row}>
             {inBar.map((tool, index) => (
               <div key={tool.key} data-off={index < fit ? undefined : ''}>
@@ -254,7 +262,6 @@ export function SvgToolbar({
         <input
           accept=".svg"
           aria-describedby={readOnly ? undefined : fileInput.id + '-hint'}
-          aria-label={hasValue ? 'Replace SVG' : 'Upload SVG'}
           disabled={readOnly}
           name="inline-svg"
           // In half of a side panel the menu holds this control.
@@ -262,12 +269,20 @@ export function SvgToolbar({
           type="file"
           {...fileInput}
         />
+        {/* The Studio labels the input with the title of the field. A label adds to that name,
+            where an aria-label would replace it. */}
         {!hasValue ? (
           <FileLabel data-look="outline" htmlFor={fileInput.id}>
-            Upload
+            Upload<Hidden> SVG</Hidden>
           </FileLabel>
-        ) : readOnly || slim ? null : (
-          <FileLabel htmlFor={fileInput.id}>Replace</FileLabel>
+        ) : readOnly || slim ? (
+          <Hidden as="label" htmlFor={fileInput.id}>
+            Replace SVG
+          </Hidden>
+        ) : (
+          <FileLabel htmlFor={fileInput.id}>
+            Replace<Hidden> SVG</Hidden>
+          </FileLabel>
         )}
       </Tip>
       {!hasValue && !readOnly && <Hint>or drop an SVG file here, or paste its code</Hint>}

@@ -88,12 +88,8 @@ function canPlay(root: Element) {
 export function preparePlayback(value: string) {
   const root = inspectSvg(value) ? localDrawing(sanitizeSvg(value, {playback: true})) : null
   if (root && canPlay(root)) return {kind: 'playable' as const, root}
-  return {
-    kind:
-      motion.test(value) || /<script\b/i.test(value)
-        ? ('unsupported' as const)
-        : ('static' as const),
-  }
+  if (motion.test(value)) return {kind: 'unsupported' as const}
+  return {kind: /<script\b/i.test(value) ? ('script' as const) : ('static' as const)}
 }
 
 export function playbackImage(root: SVGSVGElement, color: string, play: number) {

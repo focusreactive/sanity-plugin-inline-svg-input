@@ -13,7 +13,7 @@ test.describe('inline SVG input in the harness', () => {
     await expect(input).toBeEnabled()
     await page.keyboard.press('Tab')
     await expect(input).toBeFocused()
-    await expect(field.getByText('Upload', {exact: true})).toHaveCSS('outline-style', 'solid')
+    await expect(field.getByText('Upload SVG', {exact: true})).toHaveCSS('outline-style', 'solid')
     const chooser = page.waitForEvent('filechooser')
     await page.keyboard.press('Enter')
     await (await chooser).setFiles(fixturePath('logo.svg'))
@@ -112,7 +112,7 @@ test.describe('inline SVG input in the harness', () => {
   test('uploading a file stores its text and previews it', async ({page}) => {
     await page.goto('/')
     const field = page.getByTestId('field')
-    await expect(field.getByText('Upload', {exact: true})).toBeVisible()
+    await expect(field.getByText('Upload SVG', {exact: true})).toBeVisible()
 
     await field.locator('input[type="file"]').setInputFiles(fixturePath('logo.svg'))
 
@@ -134,7 +134,7 @@ test.describe('inline SVG input in the harness', () => {
     page.once('dialog', (dialog) => void dialog.accept())
     await field.getByRole('button', {name: 'Remove SVG'}).click()
     await expect(page.getByTestId('stored-value')).toHaveText('(unset)')
-    await expect(field.getByText('Upload', {exact: true})).toBeVisible()
+    await expect(field.getByText('Upload SVG', {exact: true})).toBeVisible()
   })
 
   test('a hostile SVG runs no script in the Studio, but is stored as uploaded', async ({page}) => {

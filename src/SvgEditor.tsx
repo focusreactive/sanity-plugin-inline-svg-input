@@ -3,6 +3,7 @@ import {styled} from 'styled-components'
 
 import {Button} from './controls'
 import {editDrawing, geometryError, previewDraft, visualFields} from './svgDraft'
+import {grounds, type Surface} from './SvgPicture'
 
 const Panel = styled.div`
   display: grid;
@@ -20,6 +21,7 @@ const Panel = styled.div`
     height: 180px;
     object-fit: contain;
     background: color-mix(in srgb, currentColor 5%, transparent);
+    ${grounds}
   }
   label {
     display: grid;
@@ -73,11 +75,16 @@ const Actions = styled.div`
 export function SvgEditor({
   original,
   mode,
+  surface,
+  color,
   apply,
   cancel,
 }: {
   original: string
   mode: 'edit' | 'editCode'
+  /** The ground and the text color the field showed the drawing with. */
+  surface: Surface
+  color: string
   apply: (markup: string) => void
   cancel: () => void
 }) {
@@ -89,7 +96,7 @@ export function SvgEditor({
     [mode, code, original, fields],
   )
   const error = useMemo(() => geometryError(markup), [markup])
-  const preview = useMemo(() => previewDraft(markup, error), [markup, error])
+  const preview = useMemo(() => previewDraft(markup, error, color), [markup, error, color])
   const titleField = useRef<HTMLInputElement>(null)
   const codeField = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
@@ -104,11 +111,11 @@ export function SvgEditor({
       }}
     >
       {preview ? (
-        <img alt="Draft preview" src={preview} />
+        <img alt="Draft preview" src={preview} {...surface} />
       ) : (
         <span role="alert">
           {error ??
-            'Enter a complete SVG with supported elements. Scripts, styles and external links are blocked.'}
+            'This code cannot be saved here. It has to be one complete SVG without scripts, styles, links or animation.'}
         </span>
       )}
       {mode === 'editCode' ? (

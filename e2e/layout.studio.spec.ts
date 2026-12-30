@@ -128,7 +128,7 @@ const states: Record<string, State> = {
     locked: true,
     async shows(field) {
       await expect(visible(field, 'Play animation')).toBeVisible()
-      await expect(field.getByText('Replace', {exact: true})).toHaveCount(0)
+      await expect(field.getByText('Replace SVG', {exact: true})).toHaveCount(0)
       await expect(visible(field, 'More')).toHaveCount(0)
     },
   },

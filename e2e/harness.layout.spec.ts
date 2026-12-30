@@ -132,7 +132,7 @@ const states: Record<string, FieldSetup> = {
 }
 for (const [state, setup] of Object.entries(states)) {
   // Both sides of each change in the layout, and a width where some tools do not fit.
-  for (const width of [600, 500, 441, 439, 280, 251, 249, 174]) {
+  for (const width of [600, 500, 441, 439, 280, 270, 269, 174]) {
     test(`every control stays inside the field and on one line: ${state} ${width}`, async ({
       page,
     }) => {
@@ -146,9 +146,35 @@ for (const [state, setup] of Object.entries(states)) {
         expect((await bar.boundingBox())?.height).toBe(34)
       }
       expect(await field.evaluate((root) => root.scrollWidth - root.clientWidth)).toBe(0)
+      // No control is squeezed below the width its own words need.
+      const squeezed = await field.locator('button').evaluateAll((all) =>
+        all
+          .filter((control) => {
+            const {width} = control.getBoundingClientRect()
+            control.style.minWidth = 'max-content'
+            const needed = control.getBoundingClientRect().width
+            control.style.minWidth = ''
+            return needed > width + 0.5
+          })
+          .map((control) => control.textContent),
+      )
+      expect(squeezed).toEqual([])
     })
   }
 }
+
+test('a field that becomes narrow by its own scrollbar does not switch back', async ({page}) => {
+  const field = await open(page, {value: fixture('logo.svg'), width: 445})
+  const ground = field.locator('[data-background]')
+  await expect(ground).toHaveAttribute('data-room', 'wide')
+  await field.evaluate((root) => (root.style.width = '430px'))
+  await expect(ground).toHaveAttribute('data-room', 'narrow')
+  await field.evaluate((root) => (root.style.width = '445px'))
+  await expect.poll(() => field.evaluate((root) => root.getBoundingClientRect().width)).toBe(445)
+  await expect(ground).toHaveAttribute('data-room', 'narrow')
+  await field.evaluate((root) => (root.style.width = '600px'))
+  await expect(ground).toHaveAttribute('data-room', 'wide')
+})
 
 test('a tool without room moves into the menu and comes back', async ({page}) => {
   const field = await open(page, {value: fixture('empty-space.svg'), width: 600})

@@ -223,7 +223,7 @@ export function Tip({text, children}: {text: string | undefined; children: React
       onFocus={(event) => setOpen(event.target.matches(':focus-visible'))}
       onBlur={() => setOpen(false)}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !open) return
+        if (event.key !== 'Escape' || !open || !text) return
         // Only the tip closes, not a Studio dialog around the field.
         event.stopPropagation()
         setOpen(false)

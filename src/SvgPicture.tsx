@@ -1,10 +1,36 @@
 import type {ReactNode, RefObject} from 'react'
-import {styled} from 'styled-components'
+import {css, styled} from 'styled-components'
 
 import {backdrop} from './svgVisibility'
 
 /** How much room the field has: a document, a narrow pane, or half of a side panel. */
 export type Room = 'wide' | 'narrow' | 'slim'
+
+/** The ground that makes a faint drawing visible, or the one the editor chose. */
+export const grounds = css`
+  &[data-contrast='light'] {
+    background-color: ${backdrop.light};
+    color: #171717;
+  }
+  &[data-contrast='dark'] {
+    background-color: ${backdrop.dark};
+    color: white;
+  }
+  &[data-contrast='neutral'] {
+    background-color: ${backdrop.neutral};
+    color: white;
+  }
+  &[data-background='Light'] {
+    background: white;
+    color: #171717;
+  }
+  &[data-background='Dark'] {
+    background: #171717;
+    color: white;
+  }
+`
+
+export type Surface = {[attribute: `data-${string}`]: string | undefined}
 
 const Ground = styled.div`
   /* Derived from the surrounding Studio card, so the checkerboard follows light and dark mode
@@ -36,26 +62,7 @@ const Ground = styled.div`
   &[data-room='slim'] {
     height: 220px;
   }
-  &[data-contrast='light'] {
-    background-color: ${backdrop.light};
-    color: #171717;
-  }
-  &[data-contrast='dark'] {
-    background-color: ${backdrop.dark};
-    color: white;
-  }
-  &[data-contrast='neutral'] {
-    background-color: ${backdrop.neutral};
-    color: white;
-  }
-  &[data-background='Light'] {
-    background: white;
-    color: #171717;
-  }
-  &[data-background='Dark'] {
-    background: #171717;
-    color: white;
-  }
+  ${grounds}
 `
 
 const Drawing = styled.div`
@@ -134,7 +141,7 @@ export function SvgPicture({
   onSampleError,
 }: {
   room: Room
-  surface: {[attribute: `data-${string}`]: string | undefined}
+  surface: Surface
   host: RefObject<HTMLDivElement | null>
   /** Sanitized markup to set inline when there is no image to show as children. */
   markup: string

@@ -9,10 +9,10 @@ import {optimizeSvg, withTextColor} from './svgActions'
 import {useSvgBackground} from './svgBackground'
 import {previewDraft} from './svgDraft'
 import {SvgEditor} from './SvgEditor'
-import {SvgPicture, type Room} from './SvgPicture'
+import {SvgPicture, type Room, type Surface} from './SvgPicture'
 import {playbackImage, preparePlayback, unstyledMarkup, useReducedMotion} from './svgPlayback'
 import {SvgToolbar, type Tool} from './SvgToolbar'
-import {useSvgVisibility} from './svgVisibility'
+import {useSvgVisibility, type TrimState} from './svgVisibility'
 
 const Container = styled.div`
   position: relative;
@@ -108,7 +108,12 @@ function useRoom() {
     const measure = () => {
       const width = element.offsetWidth
       // Zero means a hidden field group, not a narrow field.
-      if (width) setRoom(width < 250 ? 'slim' : width < 440 ? 'narrow' : 'wide')
+      if (!width) return
+      // The wide field is taller and can bring a scrollbar, which makes it narrow again. A few
+      // pixels between the two limits stop that from repeating.
+      setRoom((room) =>
+        width < 270 ? 'slim' : width < (room === 'wide' ? 440 : 460) ? 'narrow' : 'wide',
+      )
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return undefined
@@ -134,6 +139,17 @@ const repairs = {
     action: 'Trim empty space',
     done: 'Empty space trimmed.',
   },
+}
+
+const refused = 'Not possible in this file'
+const trimReasons: Record<TrimState, string | undefined> = {
+  measuring: 'Checking the file',
+  moving: 'Not possible in a moving file',
+  unknown: 'Could not check this file',
+  fixedSize: 'Make it resize first',
+  filled: 'No empty space to cut',
+  refused,
+  ready: undefined,
 }
 
 const unbroken = (dimensions: string) => dimensions.replaceAll(' ', '\u00a0')
@@ -173,6 +189,8 @@ const Input = ({
     mode: 'edit' | 'editCode'
     id: string
     original: string
+    surface: Surface
+    color: string
   } | null>(null)
   const [comparison, setComparison] = useState<{
     id: string
@@ -237,6 +255,7 @@ const Input = ({
     background,
     options.playback,
   )
+  const surface = {...visibility.attributes, 'data-background': background}
   const problem = visibility.problem ? repairs[visibility.problem] : null
   const animation = useMemo(
     () => (options.playback && displayed ? preparePlayback(displayed) : null),
@@ -277,15 +296,17 @@ const Input = ({
   const playbackMessage =
     animation?.kind === 'unsupported'
       ? 'This animation can’t play here. It may wait for a click or for the pointer.'
-      : playable && reducedMotion
-        ? 'The animation is off because your computer is set to reduce motion.'
-        : playback?.blocked
-          ? sampleBlocked
-            ? 'This Studio blocks the animation and the small sizes. You see the still picture.'
-            : 'This Studio blocks the animation. You see the still picture.'
-          : sampleBlocked
-            ? 'This Studio blocks the small sizes.'
-            : null
+      : animation?.kind === 'script'
+        ? 'This file has a script. Scripts never run here.'
+        : playable && reducedMotion
+          ? 'The animation is off because your computer is set to reduce motion.'
+          : playback?.blocked
+            ? sampleBlocked
+              ? 'This Studio blocks the animation and the small sizes. You see the still picture.'
+              : 'This Studio blocks the animation. You see the still picture.'
+            : sampleBlocked
+              ? 'This Studio blocks the small sizes.'
+              : null
   useEffect(() => {
     if (focused) inputRef.current?.focus()
   }, [focused])
@@ -353,6 +374,8 @@ const Input = ({
         <SvgEditor
           mode={editing.mode}
           original={value}
+          surface={editing.surface}
+          color={editing.color}
           cancel={closeEditor}
           apply={(markup) => {
             closeEditor()
@@ -366,10 +389,11 @@ const Input = ({
     if (!value || readOnly) return
     revision.current++
     setError(null)
-    setEditing({mode, id, original: value})
+    setEditing({mode, id, original: value, surface, color: visibility.color})
   }
 
-  async function optimize() {
+  /** The button is the one in the message, which goes away when the answer comes. */
+  async function optimize(pressed?: HTMLElement) {
     if (!value || !metadata) return
     const request = ++revision.current
     setError(null)
@@ -378,6 +402,8 @@ const Input = ({
       const markup = await optimizeSvg(value)
       if (request !== revision.current) return
       const result = inspectSvg(markup)
+      // Someone who has moved on meanwhile keeps the focus where it is.
+      if (pressed && document.activeElement === pressed) returnFocus.current = 'optimize'
       if (inputRef.current)
         setComparison(
           result && result.bytes < metadata.bytes
@@ -421,7 +447,6 @@ const Input = ({
   }
 
   const answering = pending || comparison ? 'Choose below first' : undefined
-  const refused = 'Not possible in this file'
   const tools: Tool[] = []
   if (metadata && value && !readOnly) {
     if (options.edit)
@@ -441,18 +466,12 @@ const Input = ({
         label: 'Match text color',
         reason: answering ?? (matched ? 'It takes the text color now' : undefined),
       })
-    const nothingToTrim =
-      visibility.problem === 'fixedSize'
-        ? 'Make it resize first'
-        : visibility.filled
-          ? 'No empty space to cut'
-          : refused
     tools.push({
       key: 'trim',
       label: repairs.tiny.action,
       short: 'Trim',
       hint: 'Cut the empty space around the drawing',
-      reason: answering ?? (visibility.repair ? undefined : nothingToTrim),
+      reason: answering ?? trimReasons[visibility.trim],
     })
     if (options.optimize)
       tools.push({key: 'optimize', label: 'Reduce file size', reason: answering})
@@ -470,7 +489,8 @@ const Input = ({
       ref={setContainer}
       onDragOver={(event) => {
         event.preventDefault()
-        if (!readOnly) setDragging(true)
+        // Dragged text or a picture from another page cannot be uploaded.
+        if (!readOnly && event.dataTransfer.types.includes('Files')) setDragging(true)
       }}
       onDragLeave={(event) => {
         if (!(
@@ -531,7 +551,7 @@ const Input = ({
         <SvgPicture
           room={room}
           host={visibility.host}
-          surface={{...visibility.attributes, 'data-background': background}}
+          surface={surface}
           markup={unstyled ?? visibility.markup}
           sample={sampleBlocked ? null : visibility.sample}
           onSampleError={() => setBrokenSample(displayed)}
@@ -663,10 +683,7 @@ const Input = ({
             <Button
               type="button"
               data-look="outline"
-              onClick={() => {
-                returnFocus.current = 'optimize'
-                void optimize()
-              }}
+              onClick={(event) => void optimize(event.currentTarget)}
             >
               Reduce file size
             </Button>

@@ -58,8 +58,8 @@ describe('InlineSvgInput', () => {
     const {onChange} = renderInput({value: icon, schemaType: enabled})
     fireEvent.click(screen.getByRole('button', {name: 'Dark'}))
     fireEvent.click(screen.getByText('Reduce file size'))
-    expect((await screen.findByText(/instead of/)).textContent).toBe(
-      '<0.1 KB instead of <0.1 KB, 14.3% smaller (<0.1 KB less). It looks the same.',
+    expect((await screen.findByText(/looks the same/)).textContent).toBe(
+      '<0.1 KB, 14.3% smaller (<0.1 KB less). It looks the same.',
     )
     expect(screen.getByRole('button', {name: 'Dark', pressed: true})).toBeTruthy()
     fireEvent.click(screen.getByText('Cancel'))

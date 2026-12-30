@@ -14,5 +14,8 @@ export function formatComparison(original: number, optimized: number) {
   const saved = original - optimized
   const percentage = formatAmount((saved * 100) / original)
   const savings = percentage === '100' && optimized > 0 ? '>99.9' : percentage
-  return `${formatSize(optimized)} instead of ${formatSize(original)}, ${savings}% smaller (${formatSize(saved)} less)`
+  const size = formatSize(optimized)
+  // A small saving can round to the same size, and "0.2 KB instead of 0.2 KB" says nothing.
+  const change = size === formatSize(original) ? size : `${size} instead of ${formatSize(original)}`
+  return `${change}, ${savings}% smaller (${formatSize(saved)} less)`
 }

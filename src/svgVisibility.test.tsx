@@ -334,13 +334,12 @@ it.each([
   expect(changed).not.toHaveBeenCalled()
   const [, , width, height] = box.split(' ')
   const [oldSize, newSize] = size
-    ? ['200 × 200', '200 × 77.78']
+    ? ['200 × 200', '200 × 78']
     : ['200 × 200', `${width} × ${height}`]
   expect(screen.getByText(new RegExp(`${oldSize} becomes ${newSize}\\.$`))).toBeTruthy()
   fireEvent.click(screen.getByRole('button', {name: 'Apply'}))
   expect(changed).toHaveBeenCalledWith(expect.stringContaining(`viewBox="${box}"`))
-  if (size)
-    expect(changed).toHaveBeenCalledWith(expect.stringContaining('width="200" height="77.78"'))
+  if (size) expect(changed).toHaveBeenCalledWith(expect.stringContaining('width="200" height="78"'))
   fireEvent.click(screen.getByRole('button', {name: 'Restore original'}))
   expect(changed).toHaveBeenLastCalledWith(canvas(size))
 })
@@ -360,8 +359,67 @@ it.each([
 })
 
 it('sends a drawing of fixed size to the other repair first', async () => {
-  field(fixed)
+  const {changed} = field(fixed)
+  const repair = await screen.findByRole('button', {name: 'Make it resize'})
+  const tool = screen.getByRole('button', {name: 'Trim empty space. Make it resize first'})
+  fireEvent.click(tool)
+  expect(screen.queryByRole('button', {name: 'Apply'})).toBeNull()
+  expect(changed).not.toHaveBeenCalled()
+  fireEvent.click(repair)
+  expect(screen.getByRole('button', {name: 'Apply'})).toBeTruthy()
+})
+
+const refused = 'Trim empty space. Not possible in this file'
+const shape = '<path fill="#112233" d="M40 84h120v32H40z"/>'
+it.each([
+  ['a nested drawing', '', `<svg viewBox="0 0 9 9">${shape}</svg>`],
+  ['a reused symbol', '', `<symbol id="a" viewBox="0 0 9 9">${shape}</symbol><use href="#a"/>`],
+  [
+    'a gradient across the canvas',
+    '',
+    `<linearGradient id="a" gradientUnits="userSpaceOnUse"><stop/></linearGradient>${shape}`,
+  ],
+  ['a mask across the canvas', '', `<mask id="a" maskUnits="userSpaceOnUse">${shape}</mask>`],
+  ['text in a font of the site', '', `${shape}<text x="40" y="90">Logo</text>`],
+  ['a picture from another server', '', `${shape}<image href="https://example.com/a.png"/>`],
+  ['a size in CSS', 'style="width:300px;height:300px"', shape],
+  ['a stretched drawing', 'preserveAspectRatio="none"', shape],
+  ['two units', 'width="2in" height="50mm"', shape],
+])('does not trim %s, which a trim could cut', async (_name, attributes, body) => {
+  painted = {left: 0.2, top: 0.42, right: 0.8, bottom: 0.58}
+  const {changed} = field(`<svg ${attributes} viewBox="0 0 200 200">${body}</svg>`)
+  fireEvent.click(await screen.findByRole('button', {name: refused}))
+  expect(screen.queryByRole('button', {name: 'Apply'})).toBeNull()
+  expect(changed).not.toHaveBeenCalled()
+})
+
+it('trims a reused shape and a mask with sizes of their own', async () => {
+  painted = {left: 0.2, top: 0.42, right: 0.8, bottom: 0.58}
+  field(
+    `<svg viewBox="0 0 200 200"><mask id="a" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200">${shape}</mask><g id="b" mask="url(#a)">${shape}</g><use href="#b"/></svg>`,
+  )
+  await vi.waitFor(() => expect(trim().getAttribute('aria-disabled')).toBeNull())
+})
+
+it('gives an outer size in millimetres the new shape', async () => {
+  painted = {left: 0.2, top: 0.42, right: 0.8, bottom: 0.58}
+  const {changed} = field(canvas('width="100mm" height="100mm"'))
+  await vi.waitFor(() => expect(trim().getAttribute('aria-disabled')).toBeNull())
+  fireEvent.click(trim())
+  fireEvent.click(screen.getByRole('button', {name: 'Apply'}))
+  expect(changed).toHaveBeenCalledWith(expect.stringContaining('width="100mm" height="38.89mm"'))
+})
+
+it('says that a moving file or an unread one cannot be trimmed', async () => {
+  const {unmount} = field(fixture('bounce.svg'))
   expect(
-    await screen.findByRole('button', {name: 'Trim empty space. Make it resize first'}),
+    screen.getByRole('button', {name: 'Trim empty space. Not possible in a moving file'}),
+  ).toBeTruthy()
+  unmount()
+  vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValue(new Error('blocked'))
+  field(canvas(''))
+  expect(screen.getByRole('button', {name: 'Trim empty space. Checking the file'})).toBeTruthy()
+  expect(
+    await screen.findByRole('button', {name: 'Trim empty space. Could not check this file'}),
   ).toBeTruthy()
 })

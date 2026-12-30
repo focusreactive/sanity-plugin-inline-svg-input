@@ -91,7 +91,7 @@ One bar above the picture holds every tool. The picture shows the drawing large 
 | **Trim**             | always               | cuts the empty space around the drawing                    |
 | **Reduce file size** | `optimize: true`     | offers a smaller copy that looks the same                  |
 
-Every option is off by default. **Match text color** and **Play** appear only for files they work on. Any other tool that can't change the current file is switched off and says why.
+Every option is off by default. **Match text color** and **Play** appear only for files they work on. **Edit code** opens every file, so that you can remove what blocks it. Any other tool that can't change the current file is switched off and says why.
 
 ### Check an icon against different backgrounds
 
@@ -107,7 +107,7 @@ Studio checks the visible edges of the drawing against the current background an
 
 A file without a viewBox may not resize on a site. **Make it resize** adds one from the file's pixel dimensions.
 
-Both show a preview first. Look at the small sizes and choose **Apply** or **Cancel**. **Restore original** is available while the field stays open and the new value hasn't changed. Previewing alone never updates a document. Studio skips automatic contrast, trimming and repairs for animation or when it can't measure the drawing.
+Both show a preview first. Look at the small sizes and choose **Apply** or **Cancel**. **Restore original** is available while the field stays open and the new value hasn't changed. Previewing alone never updates a document. Studio skips automatic contrast, trimming and repairs for animation or when it can't measure the drawing. It also refuses to trim files where a new canvas could cut or move something: live text, pictures from other servers, sizes in CSS or percent, and reused symbols without a size.
 
 ### Play an animated SVG
 
@@ -121,7 +121,7 @@ defineField({
 
 The field shows a still picture and plays the animation already in the file, CSS keyframes or SVG animation elements, only after a click on **Play**. It plays inside an isolated image, so the file's styles can't reach the Studio, no script runs and nothing loads from another server. The stored value never changes.
 
-Playback stays off when the editor's computer is set to reduce motion. An animation that needs a script, a click or a hover can't play. In both cases the field says so. If the Studio's content security policy blocks `data:` images, the still picture stays. With playback on, the preview leaves out links to other servers and SVG files embedded as pictures.
+Playback stays off when the editor's computer is set to reduce motion. An animation that needs a script, a click or a hover can't play. In both cases the field says so. A script never runs. If the Studio's content security policy blocks `data:` images, the still picture stays. With playback on, the preview leaves out links to other servers and SVG files embedded as pictures.
 
 ### Reduce the file size and match the text color
 

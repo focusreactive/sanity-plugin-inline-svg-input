@@ -48,7 +48,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({colorScheme})
       await page.setViewportSize({width: 1440, height: 1000})
       await page.goto(`/intent/edit/id=${id};type=editableIcon/`)
-      await expect(page.getByText('Replace', {exact: true})).toBeVisible({timeout: 60_000})
+      await expect(page.getByText('Replace SVG', {exact: true})).toBeVisible({timeout: 60_000})
       await expect(page.getByRole('button', {name: 'Remove SVG'})).toBeEnabled({timeout: 30000})
       const button = (name: string) => page.getByRole('button', {name, exact: true})
       const savedIcon = () => request('query', {query: '*[_id == $draft][0].icon', params: {draft}})

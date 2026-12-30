@@ -63,6 +63,17 @@ it('switches visual edits off for a drawing they cannot change, and says so', ()
   expect(screen.getByLabelText('SVG code')).toBeTruthy()
 })
 
+it('shows the draft on the ground and in the text color of the field', () => {
+  setup({edit: true}, '<svg><path fill="currentColor" d="M0 0h9v9z"/></svg>')
+  fireEvent.click(screen.getByRole('button', {name: 'Dark'}))
+  fireEvent.click(screen.getByRole('button', {name: 'Edit title and colors'}))
+  const draft = screen.getByAltText('Draft preview')
+  expect(draft.getAttribute('data-background')).toBe('Dark')
+  expect(decodeURIComponent(draft.getAttribute('src') ?? '')).toContain(
+    'color="rgb(255, 255, 255)"',
+  )
+})
+
 it('isolates an existing stylesheet before and after cancelling edits', () => {
   const {container} = setup({editCode: true}, '<svg><style>body{display:none}</style></svg>')
   expect(container.querySelector('style')).toBeNull()

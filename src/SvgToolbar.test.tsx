@@ -118,7 +118,36 @@ describe('the bar', () => {
     fireEvent.keyDown(dark, {key: 'Escape'})
     expect(screen.queryByText('Dark background')).toBeNull()
     expect(outside).not.toHaveBeenCalled()
+    // A control without a tip leaves the key to the dialog around the field.
+    const code = button('Edit code')
+    vi.spyOn(code, 'matches').mockReturnValue(true)
+    fireEvent.focus(code)
+    fireEvent.keyDown(code, {key: 'Escape'})
+    expect(outside).toHaveBeenCalledOnce()
     window.removeEventListener('keydown', outside)
+  })
+
+  it('keeps the title of the field in the name of the file input', () => {
+    render(<label htmlFor="logo">Company logo</label>)
+    field(icon)
+    expect(screen.getByLabelText('Company logo')).toBe(screen.getByLabelText('Replace SVG'))
+    expect(screen.getByLabelText('Replace SVG').getAttribute('aria-label')).toBeNull()
+  })
+
+  it('leaves the focus alone when the editor moved on before the smaller file came', async () => {
+    const large = icon.replace('</svg>', `${' '.repeat(110_000)}</svg>`)
+    field(large)
+    const inMessage = () => screen.getAllByRole('button', {name: 'Reduce file size'}).at(-1)!
+    inMessage().focus()
+    fireEvent.click(inMessage())
+    button('Dark').focus()
+    await screen.findByText(/It looks the same/)
+    expect(document.activeElement).toBe(button('Dark'))
+    fireEvent.click(button('Cancel'))
+    inMessage().focus()
+    fireEvent.click(inMessage())
+    await screen.findByText(/It looks the same/)
+    expect(document.activeElement).toBe(button('Reduce file size. Choose below first'))
   })
 })
 
@@ -130,7 +159,7 @@ describe('the menu of a narrow field', () => {
   it('holds the tools and Remove, and keeps Replace in the bar', () => {
     field(icon)
     expect(screen.queryByRole('button', {name: 'Edit code'})).toBeNull()
-    expect(screen.getByText('Replace')).toBeTruthy()
+    expect(screen.getByText('Replace').matches('label')).toBe(true)
     fireEvent.click(more())
     expect(items().map((item) => item.textContent)).toEqual([
       'Edit title and colors',
@@ -254,7 +283,9 @@ it('says where a dragged file lands', () => {
     Object.defineProperty(event, 'relatedTarget', {value: to})
     fireEvent(root, event)
   }
-  fireEvent.dragOver(root)
+  fireEvent.dragOver(root, {dataTransfer: {types: ['text/plain']}})
+  expect(screen.queryByText('Drop to replace')).toBeNull()
+  fireEvent.dragOver(root, {dataTransfer: {types: ['Files']}})
   expect(screen.getByText('Drop to replace')).toBeTruthy()
   leave(screen.getByText('Drop to replace'))
   expect(screen.getByText('Drop to replace')).toBeTruthy()

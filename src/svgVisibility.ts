@@ -73,6 +73,12 @@ function source(value: string, still: boolean) {
 }
 type Source = ReturnType<typeof source>
 
+function outerSize(value: string | null) {
+  const match = /^(\d+(?:\.\d+)?|\.\d+)(px|em|rem|ex|pt|pc|mm|cm|in)?$/.exec(value?.trim() ?? '')
+  return match && {number: Number.parseFloat(match[1]), unit: match[2] ?? 'px'}
+}
+
+/** The file with a new viewBox, or nothing when the change could damage it. */
 function repair(original: string, box: number[]) {
   const root = new DOMParser().parseFromString(original, 'image/svg+xml').documentElement
   if (
@@ -82,14 +88,41 @@ function repair(original: string, box: number[]) {
     return undefined
   root.setAttribute('viewBox', box.join(' '))
   // An outer size in the old shape would bring the empty space back. The new shape fits inside it.
-  const width = pixels(root.getAttribute('width'))
-  const height = pixels(root.getAttribute('height'))
-  const scale = Math.min(width / box[2], height / box[3])
-  if (scale > 0) {
-    root.setAttribute('width', String(Math.round(box[2] * scale * 100) / 100))
-    root.setAttribute('height', String(Math.round(box[3] * scale * 100) / 100))
+  const width = outerSize(root.getAttribute('width'))
+  const height = outerSize(root.getAttribute('height'))
+  if (width && height) {
+    if (width.unit !== height.unit) return undefined
+    const scale = Math.min(width.number / box[2], height.number / box[3])
+    for (const [name, size, old] of [
+      ['width', box[2], width],
+      ['height', box[3], height],
+    ] as const) {
+      // Whole pixels, rounded up so that the drawing keeps its size.
+      const exact = size * scale
+      const round = old.unit === 'px' ? Math.ceil(exact - 1e-6) : Math.ceil(exact * 100) / 100
+      const unit = root
+        .getAttribute(name)
+        ?.trim()
+        .replace(/^[\d.]+/, '')
+      root.setAttribute(name, Math.min(round, old.number) + (unit ?? ''))
+    }
   }
   return new XMLSerializer().serializeToString(root.ownerDocument)
+}
+
+// The painted pixels are measured in an image, which loads nothing and has no fonts of the site.
+// Where the real drawing can be larger than the measured one, a trim could cut it.
+function canTrim(original: string) {
+  const root = new DOMParser().parseFromString(original, 'image/svg+xml').documentElement
+  const styles = Array.from(root.querySelectorAll('style'), (style) => style.textContent).join('\n')
+  return (
+    !root.querySelector('text') &&
+    !/href\s*=\s*["'](?!#|data:)|url\(\s*["']?(?!["']?(?:#|data:))|@import/i.test(original) &&
+    // A size from CSS wins over the attributes, and a stretched drawing would lose its shape.
+    !/(?:^|[;\s])(?:width|height)\s*:/i.test(root.getAttribute('style') ?? '') &&
+    !/\bsvg\b[^{}]*\{[^}]*\b(?:width|height)\s*:/i.test(styles) &&
+    !/none|slice/.test(root.getAttribute('preserveAspectRatio') ?? '')
+  )
 }
 
 // Rounds outwards to numbers a person can read, so that nothing painted is cut.
@@ -138,11 +171,37 @@ function drawing(input: Source, color: string, box?: number[]) {
   return root
 }
 
+// Attributes that are a share of the canvas when they are left out.
+const canvasDefaults = [
+  {tags: ['mask'], units: 'maskUnits', needs: ['x', 'y', 'width', 'height']},
+  {tags: ['filter'], units: 'filterUnits', needs: ['x', 'y', 'width', 'height']},
+  {tags: ['linearGradient'], units: 'gradientUnits', needs: ['x2']},
+  {tags: ['radialGradient'], units: 'gradientUnits', needs: ['cx', 'cy', 'r']},
+]
+
+function fillsViewport(root: Element, element: Element) {
+  const lacks = (names: string[]) => names.some((name) => !element.hasAttribute(name))
+  const {localName} = element
+  if (localName === 'svg') return element !== root && lacks(['width', 'height'])
+  if (localName === 'use') {
+    const id = Array.from(element.attributes)
+      .find((attribute) => attribute.name.replace('xlink:', '') === 'href')
+      ?.value.slice(1)
+    const target = Array.from(root.querySelectorAll('symbol,svg')).some((entry) => entry.id === id)
+    return target && lacks(['width', 'height'])
+  }
+  return canvasDefaults.some(
+    ({tags, units, needs}) =>
+      tags.includes(localName) && element.getAttribute(units) === 'userSpaceOnUse' && lacks(needs),
+  )
+}
+
 // A new viewBox changes the meaning of cx="50%" and can move a visible
 // shape completely outside the crop. Root dimensions size the outer viewport.
 function dependsOnViewport(root: Element) {
   const relative = /%|\d(?:[sld]?v(?:w|h|min|max|i|b))\b|@media/i
   for (const element of [root, ...root.querySelectorAll('*')]) {
+    if (fillsViewport(root, element)) return true
     if (element.localName === 'style' && relative.test(element.textContent ?? '')) return true
     for (const attribute of element.attributes) {
       if (element === root && /^(width|height)$/.test(attribute.name)) continue
@@ -168,6 +227,11 @@ async function measure(input: Source, appearance: Theme, thumbnail: boolean) {
   root.setAttribute('viewBox', input.dimensions.join(' '))
   root.setAttribute('width', String(columns))
   root.setAttribute('height', String(rows))
+  // A size in the file's own CSS would win, and the drawing would seem to fill only a part.
+  root.setAttribute(
+    'style',
+    `${root.getAttribute('style') ?? ''};width:${columns}px!important;height:${rows}px!important`,
+  )
   const url = isolatedImage(root.outerHTML)
   if (!url) return null
   const image = new Image()
@@ -238,7 +302,13 @@ async function measure(input: Source, appearance: Theme, thumbnail: boolean) {
   const tiny = paintedWidth <= width / 5 && paintedHeight <= height / 5
   if (input.missing) {
     const box = input.dimensions
-    return {contrast, tiny, box, repair: thumbnail ? undefined : repair(input.value, box)}
+    return {
+      contrast,
+      tiny,
+      box,
+      spacious: false,
+      repair: thumbnail ? undefined : repair(input.value, box),
+    }
   }
   // The margin is the one the drawing already has on its tightest side, a tenth at most. A drawing
   // that touches an edge stays there, so a trim never adds space or moves artwork off centre.
@@ -260,8 +330,31 @@ async function measure(input: Source, appearance: Theme, thumbnail: boolean) {
     // Only a drawing that is hard to see is enlarged without being asked.
     box: tiny && possible ? crop : undefined,
     spacious,
-    repair: possible && !thumbnail ? repair(input.value, crop) : undefined,
+    repair: possible && !thumbnail && canTrim(input.value) ? repair(input.value, crop) : undefined,
   }
+}
+
+/** Whether the drawing can be trimmed, or what stands in the way. */
+export type TrimState =
+  | 'ready'
+  | 'measuring'
+  | 'filled'
+  | 'fixedSize'
+  | 'moving'
+  | 'unknown'
+  | 'refused'
+
+function trimState(
+  input: Source,
+  measured: boolean,
+  measurement: Awaited<ReturnType<typeof measure>> | undefined,
+): TrimState {
+  if (input.moving) return 'moving'
+  if (!input.valid) return 'refused'
+  if (!measured) return 'measuring'
+  if (!measurement) return 'unknown'
+  if (measurement.repair) return input.missing ? 'fixedSize' : 'ready'
+  return !input.missing && !measurement.spacious ? 'filled' : 'refused'
 }
 
 export function useSvgVisibility(
@@ -334,7 +427,14 @@ export function useSvgVisibility(
       'data-svg-measured': current ? 'true' : undefined,
       'data-contrast': contrast,
     }
-    if (!input) return {host, attributes, color, markup: value ? sanitizeSvg(value) : ''}
+    if (!input)
+      return {
+        host,
+        attributes,
+        color,
+        markup: value ? sanitizeSvg(value) : '',
+        trim: 'refused' as const,
+      }
     const box = measurement?.box
     let markup = input.isolated ? '' : input.markup
     if (box && !input.isolated) markup = sanitizeSvg(drawing(input, '', box).outerHTML)
@@ -360,8 +460,7 @@ export function useSvgVisibility(
           ? ('tiny' as const)
           : undefined,
       repair: measurement?.repair,
-      // Known only after the drawing was measured. A drawing with nothing to cut is not a refusal.
-      filled: measurement?.spacious === false,
+      trim: trimState(input, Boolean(current), measurement),
     }
   }, [value, input, current, measurement, contrast, color, thumbnail])
 }

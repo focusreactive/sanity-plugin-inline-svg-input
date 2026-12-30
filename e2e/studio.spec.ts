@@ -30,7 +30,7 @@ for (const width of [1440, 420] as const) {
         .locator('svg')
         .filter({has: page.locator('title', {hasText: 'Test logo'})})
         .first()
-      await expect(bar.getByText('Replace', {exact: true})).toBeVisible()
+      await expect(bar.getByText('Replace SVG', {exact: true})).toBeVisible()
       await expect(preview).toBeVisible()
       await expect(page.getByText(/KB, 120\s×\s120/).first()).toBeVisible()
       await expect(async () => {

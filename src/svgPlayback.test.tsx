@@ -125,7 +125,7 @@ describe('preparePlayback', () => {
     [fixture('logo.svg'), 'static'],
     [smil.replace('dur=', 'begin="click" dur='), 'unsupported'],
     [css.replace(/@keyframes.*?<\/style>/, '</style>'), 'unsupported'],
-    [open + '<script>spin()</script><circle r="4"/></svg>', 'unsupported'],
+    [open + '<script>spin()</script><circle r="4"/></svg>', 'script'],
   ])('classifies %s as %s', (value, kind) => {
     expect(preparePlayback(value).kind).toBe(kind)
   })
