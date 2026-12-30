@@ -205,6 +205,31 @@ it('restores the original with its own background and writes nothing to it', asy
   expect(client.createOrReplace.mock.calls.map(([saved]) => saved._id)).not.toContain(identifier)
 })
 
+it('keeps a choice that could not be saved when the original comes back', async () => {
+  client.createOrReplace.mockRejectedValue(new Error('denied'))
+  vi.stubGlobal('crypto', webcrypto)
+  const onChange = vi.fn()
+  const props = {
+    value,
+    onChange,
+    schemaType: {options: {editCode: true}},
+    renderDefault: vi.fn(),
+  } as unknown as StringInputProps
+  const view = render(<InlineSvgInput {...props} />)
+  select('Dark')
+  await screen.findByText(/background not saved/)
+  select('Edit code')
+  const next = '<svg><circle r="3"/></svg>'
+  fireEvent.change(screen.getByLabelText('SVG code'), {target: {value: next}})
+  select('Apply')
+  view.rerender(<InlineSvgInput {...props} value={next} />)
+  await screen.findByText(/background not saved/)
+  select('Restore original')
+  view.rerender(<InlineSvgInput {...props} />)
+  await screen.findByText(/background not saved/)
+  expect(screen.getByRole('button', {name: 'Dark', pressed: true})).toBeTruthy()
+})
+
 it.each(['upload', 'paste', 'drop'])('loads the replacement background on %s', async (source) => {
   const view = field()
   select('Dark')

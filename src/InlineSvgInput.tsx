@@ -611,8 +611,9 @@ const Input = ({
             onClick={() => {
               revision.current++
               returnFocus.current = last.origin
-              // The original brings its own background, so nothing is carried over to it.
-              applyMarkup(last.original, 'replacement')
+              // The original has its own saved background. One that could not be saved exists only
+              // here, so it stays.
+              applyMarkup(last.original, failed ? 'edit' : 'replacement')
             }}
           >
             Restore original
