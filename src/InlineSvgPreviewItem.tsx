@@ -3,6 +3,7 @@ import type {PreviewProps} from 'sanity'
 import {styled} from 'styled-components'
 
 import {InlineSvgPreviewComponent} from './InlineSvgPreviewComponent'
+import {useOwnIds} from './ownIds'
 import {backdrop, useSvgVisibility, prepareThumbnail} from './svgVisibility'
 
 const Container = styled.div`
@@ -68,6 +69,7 @@ const TextContainer = styled.div`
 
 export function SvgThumbnail({icon}: {icon: string}) {
   const thumbnail = useSvgVisibility(icon || undefined, true)
+  const drawing = useOwnIds(thumbnail.image ? '' : thumbnail.markup)
   useLayoutEffect(() => {
     prepareThumbnail(thumbnail.host.current)
   })
@@ -81,10 +83,7 @@ export function SvgThumbnail({icon}: {icon: string}) {
       {thumbnail.image ? (
         <img alt="" src={thumbnail.image} style={{width: '100%', height: '100%'}} />
       ) : (
-        <InlineSvgPreviewComponent
-          style={{width: '100%', height: '100%'}}
-          value={thumbnail.markup}
-        />
+        <InlineSvgPreviewComponent style={{width: '100%', height: '100%'}} value={drawing} />
       )}
     </Icon>
   )
