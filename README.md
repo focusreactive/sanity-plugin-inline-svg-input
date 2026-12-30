@@ -77,19 +77,53 @@ export default defineConfig({
 }
 ```
 
-Choose a file, drop it on the field or focus the field and paste SVG markup. Invalid replacements leave the previous value intact. The preview shows the UTF-8 size and dimensions when available (falling back to the viewBox). Above 102.4 KB the field suggests optimization because every query that selects the field carries the full text. Existing strings need no migration.
+Choose a file, drop it on the field or focus the field and paste SVG markup. Invalid replacements leave the previous value intact. Existing strings need no migration.
+
+One bar above the picture holds every tool. The picture shows the drawing large and at 16, 24 and 32 px. Under it stand the UTF-8 size and the dimensions when available (falling back to the viewBox), and any question the field asks. In a narrow field the tools move into the **…** menu. Above 102.4 KB the field says that the file can slow down your site, because every query that selects the field carries the full text.
+
+| Tool                 | Shown with           | What it does                                               |
+| -------------------- | -------------------- | ---------------------------------------------------------- |
+| **Play**, **Stop**   | `playback: true`     | plays the file's own animation                             |
+| Three backgrounds    | always               | show the drawing on Auto, Light or Dark                    |
+| **Edit**             | `edit: true`         | changes the accessible title and the colors                |
+| **Edit code**        | `editCode: true`     | changes the SVG source                                     |
+| **Match text color** | `currentColor: true` | lets a one-color icon take the color of the text around it |
+| **Trim**             | always               | cuts the empty space around the drawing                    |
+| **Reduce file size** | `optimize: true`     | offers a smaller copy that looks the same                  |
+
+Every option is off by default. **Match text color** and **Play** appear only for files they work on. **Edit code** opens every file, so that you can remove what blocks it. Any other tool that can't change the current file is switched off and says why.
 
 ### Check an icon against different backgrounds
 
 Studio shares the large preview and sample background across users and computers in the same dataset. Reopen the field to see another editor's choice. Applying an edit, optimization or repair copies the selected light or dark background to the new SVG. The original keeps its choice. Uploading, dropping or pasting a replacement loads its own setting. Read-only fields load the shared choice and keep changes local until you leave the field.
 
-Choosing **Light** or **Dark** immediately saves one private document per exact SVG with type `inlineSvgBackground` and ID `inlineSvgBackground.<SHA-256 of the SVG text>`. **Auto** deletes that preference and restores automatic contrast. The setting survives removing the SVG. Roles need read, create, update and delete access to these documents for full sharing. If saving fails, the preview still changes locally. The SVG string, content document and published page stay unchanged.
+Choosing **Light** or **Dark** immediately saves one private document per exact SVG with type `inlineSvgBackground` and ID `inlineSvgBackground.<SHA-256 of the SVG text>`. **Auto** deletes that preference and restores automatic contrast. The setting survives removing the SVG. Roles need read, create, update and delete access to these documents for full sharing. If saving fails, the preview still changes locally and the field offers **Try again**. The SVG string, content document and published page stay unchanged.
 
-Studio checks the visible edges of the drawing against the current background and adds contrast where needed. Choose **Light** or **Dark** to override it, or **Auto** to switch back. Thumbnails can enlarge sparse drawings and thicken fine lines. Check the 16, 24 and 32 px samples under the large preview to judge the original at those widths. Site styles may differ.
+Studio checks the visible edges of the drawing against the current background and adds contrast where needed. Choose **Light** or **Dark** to override it, or **Auto** to switch back. Thumbnails can enlarge sparse drawings and thicken fine lines. Check the 16, 24 and 32 px samples on the picture to judge the original at those sizes. Site styles may differ.
 
-**Add viewBox** uses the file's pixel dimensions. **Trim empty space** fits a small drawing with a margin around its painted pixels, including paths and strokes. Studio skips automatic contrast and repairs for animation or when it can't measure the drawing. Review the samples and choose **Apply fix** or **Cancel fix**. **Restore original** is available while the field stays open and the repaired value hasn't changed. Previewing alone never updates a document.
+### Trim empty space
 
-To offer optional edits, enable either action on an individual field.
+**Trim** cuts the canvas down to the painted pixels, including paths and strokes. It keeps the margin the drawing has on its tightest side, up to a tenth of its size. If the file sets a width and height, they take the new shape inside the old size. The field warns when most of the canvas is empty, because such a drawing looks tiny on a site.
+
+A file without a viewBox may not resize on a site. **Make it resize** adds one from the file's pixel dimensions.
+
+Both show a preview first. Look at the small sizes and choose **Apply** or **Cancel**. **Restore original** is available while the field stays open and the new value hasn't changed. Previewing alone never updates a document. Studio skips automatic contrast, trimming and repairs for animation or when it can't measure the drawing. It also refuses to trim files where a new canvas could cut or move something: live text, pictures from other servers, sizes in CSS or percent, and reused symbols without a size.
+
+### Play an animated SVG
+
+```ts
+defineField({
+  name: 'loader',
+  type: 'inlineSvg',
+  options: {playback: true},
+})
+```
+
+The field shows a still picture and plays the animation already in the file, CSS keyframes or SVG animation elements, only after a click on **Play**. It plays inside an isolated image, so the file's styles can't reach the Studio, no script runs and nothing loads from another server. The stored value never changes.
+
+Playback stays off when the editor's computer is set to reduce motion. An animation that needs a script, a click or a hover can't play. In both cases the field says so. If the Studio's content security policy blocks `data:` images, the still picture stays. With playback on, the preview leaves out links to other servers and SVG files embedded as pictures.
+
+### Reduce the file size and match the text color
 
 ```ts
 defineField({
@@ -99,15 +133,15 @@ defineField({
 })
 ```
 
-**Optimize SVG** loads the optimizer on demand. Static files use SVGO's default preset with safeguards for IDs, classes, the viewBox, accessible names and license comments. If the result differs, Studio retries with fewer changes. Animated files get conservative whitespace cleanup. The saved file can still animate as an image even when sanitization removes animation attributes from the inline preview.
+**Reduce file size** loads the optimizer on demand. Static files use SVGO's default preset with safeguards for IDs, classes, the viewBox, accessible names and license comments. If the result differs, Studio retries with fewer changes. Animated files get conservative whitespace cleanup. The saved file can still animate as an image even when sanitization removes animation attributes from the inline preview.
 
-Studio offers a smaller copy only if the browser can compare both drawings and their pixels match within a small tolerance. The check samples up to 512 pixels per side. It cannot cover every animation frame, zoom level or site stylesheet. Review the preview and byte counts before accepting, or choose **Keep original**.
+Studio offers a smaller copy only if the browser can compare both drawings and their pixels match within a small tolerance. The check samples up to 512 pixels per side. It cannot cover every animation frame, zoom level or site stylesheet. Review the preview and byte counts, then choose **Apply** or **Cancel**.
 
-**Use text color** replaces a simple icon's single solid paint with `currentColor`. The icon then inherits the page's text color. The action skips multicolor artwork, gradients and CSS-driven drawings. Both actions are off by default and save plain SVG strings.
+**Match text color** replaces a simple icon's single solid paint with `currentColor`. The icon then inherits the page's text color. The field offers it only for artwork in one solid color, without gradients or CSS. Both actions save plain SVG strings.
 
 ### Edit an existing SVG
 
-Set `options: {edit: true}` on an `inlineSvg` field for **Edit SVG**. Editors can change the accessible title and replace a color wherever it appears in a fill, stroke or gradient stop. The picker recognizes three or six digit hex colors and black, white, red, green and blue. Applying a visual edit can normalize XML formatting.
+Set `options: {edit: true}` on an `inlineSvg` field for **Edit**. Editors can change the accessible title and replace a color wherever it appears in a fill, stroke or gradient stop. The picker recognizes three or six digit hex colors and black, white, red, green and blue. Applying a visual edit can normalize XML formatting.
 
 Enable `editCode: true` separately in the same options for **Edit code**. The preview updates as you type. **Apply** saves the source string and **Cancel** discards the draft.
 

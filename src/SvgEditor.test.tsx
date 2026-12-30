@@ -32,7 +32,7 @@ it.each([
     {edit: true},
     `<svg ${reference} aria-label="Actual"><title>Displayed</title><desc id="icon-name">Referenced</desc></svg>`,
   )
-  fireEvent.click(screen.getByText('Edit SVG'))
+  fireEvent.click(screen.getByText('Edit'))
   expect(screen.getByDisplayValue(expected)).toBeTruthy()
   change('Title', 'Displayed')
   fireEvent.click(screen.getByText('Apply'))
@@ -41,22 +41,37 @@ it.each([
 })
 
 it.each([
-  ['Edit SVG', 'Title', 'Cancel'],
+  ['Edit title and colors', 'Title', 'Cancel'],
   ['Edit code', 'SVG code', 'Apply'],
 ])('restores focus to %s', (button, field, action) => {
   setup({edit: true, editCode: true})
-  fireEvent.click(screen.getByText(button))
+  fireEvent.click(screen.getByRole('button', {name: button}))
   expect(document.activeElement).toBe(screen.getByLabelText(field))
   fireEvent.click(screen.getByText(action))
-  expect(document.activeElement).toBe(screen.getByText(button))
+  expect(document.activeElement).toBe(screen.getByRole('button', {name: button}))
 })
 
-it('explains unsupported visual edits before opening', () => {
+it('switches visual edits off for a drawing they cannot change, and says so', () => {
   setup({edit: true, editCode: true}, '<svg><path style="fill:red"/></svg>')
-  expect(screen.queryByText('Edit SVG')).toBeNull()
-  expect(screen.getByText(/visual editing/i).textContent).toMatch(/styles/i)
-  expect(screen.getByText('Edit code')).toBeTruthy()
-  expect(screen.getByText('Replace SVG')).toBeTruthy()
+  const edit = screen.getByRole('button', {
+    name: 'Edit title and colors. Not possible in this file',
+  })
+  expect(edit.getAttribute('aria-disabled')).toBe('true')
+  fireEvent.click(edit)
+  expect(screen.queryByLabelText('Title')).toBeNull()
+  fireEvent.click(screen.getByText('Edit code'))
+  expect(screen.getByLabelText('SVG code')).toBeTruthy()
+})
+
+it('shows the draft on the ground and in the text color of the field', () => {
+  setup({edit: true}, '<svg><path fill="currentColor" d="M0 0h9v9z"/></svg>')
+  fireEvent.click(screen.getByRole('button', {name: 'Dark'}))
+  fireEvent.click(screen.getByRole('button', {name: 'Edit title and colors'}))
+  const draft = screen.getByAltText('Draft preview')
+  expect(draft.getAttribute('data-background')).toBe('Dark')
+  expect(decodeURIComponent(draft.getAttribute('src') ?? '')).toContain(
+    'color="rgb(255, 255, 255)"',
+  )
 })
 
 it('isolates an existing stylesheet before and after cancelling edits', () => {
@@ -82,7 +97,7 @@ function change(label: string, value: string) {
 it('edits a named gradient logo without exposing code or changing references', () => {
   const {onChange} = setup({edit: true})
   expect(screen.queryByText('Edit code')).toBeNull()
-  fireEvent.click(screen.getByText('Edit SVG'))
+  fireEvent.click(screen.getByText('Edit'))
   expect(screen.getByDisplayValue('Test logo')).toBeTruthy()
   change('Title', 'A & B')
   change('Color 1', '#112233')
@@ -100,7 +115,7 @@ it('groups identical colors and updates an overriding accessible name', () => {
     {edit: true},
     '<svg aria-label="Old"><path fill="#abc" stroke="#aabbcc"/></svg>',
   )
-  fireEvent.click(screen.getByText('Edit SVG'))
+  fireEvent.click(screen.getByText('Edit'))
   change('Title', 'New')
   change('Color 1', '#abcdef')
   fireEvent.click(screen.getByText('Apply'))
@@ -112,12 +127,12 @@ it('groups identical colors and updates an overriding accessible name', () => {
 
 it('keeps pasted code local and previews changes in an isolated image', () => {
   const {onChange, container} = setup({editCode: true})
-  expect(screen.queryByText('Edit SVG')).toBeNull()
+  expect(screen.queryByText('Edit')).toBeNull()
   fireEvent.click(screen.getByText('Edit code'))
   const markup = '<svg><circle r="10"/></svg>'
   fireEvent.paste(screen.getByLabelText('SVG code'), {clipboardData: {getData: () => markup}})
   change('SVG code', markup)
-  expect(container.querySelector('svg')).toBeNull()
+  expect(container.querySelector('svg circle')).toBeNull()
   expect(decodeURIComponent(screen.getByAltText('Draft preview').getAttribute('src')!)).toContain(
     'circle',
   )
@@ -149,7 +164,7 @@ it.each([{readOnly: true}, {value: '<svg/>'}, {id: 'other'}, {schemaType: {optio
   'abandons stale drafts on %o',
   (update) => {
     const {rerender, props, onChange} = setup({edit: true})
-    fireEvent.click(screen.getByText('Edit SVG'))
+    fireEvent.click(screen.getByText('Edit'))
     change('Title', 'Stale')
     rerender(<InlineSvgInput {...props} {...(update as Partial<StringInputProps>)} />)
     expect(screen.queryByText('Apply')).toBeNull()

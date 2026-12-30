@@ -35,6 +35,28 @@ async function queryDocuments(query: string, ids: string[]) {
   return (await response.json()).result
 }
 
+/** Runs in the page: how many pixels differ from the corner of the picture. */
+async function countVisiblePixels(png: string) {
+  const image = new Image()
+  image.src = 'data:image/png;base64,' + png
+  await image.decode()
+  const canvas = document.createElement('canvas')
+  canvas.width = image.width
+  canvas.height = image.height
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Cannot read thumbnail')
+  context.drawImage(image, 0, 0)
+  const {data} = context.getImageData(0, 0, image.width, image.height)
+  const padding = 4 * (image.width + 1)
+  let count = 0
+  for (let index = 0; index < data.length; index += 4) {
+    // The red badge and Studio selection blue can have similar brightness.
+    if ([0, 1, 2].some((channel) => Math.abs(data[index + channel] - data[padding + channel]) > 60))
+      count++
+  }
+  return count
+}
+
 const examples = [
   {file: 'white-logo.svg', title: 'White logo', box: '0 0 100 100'},
   {file: 'white-lettering.svg', title: 'White lettering', box: '0 0 220 60'},
@@ -43,8 +65,8 @@ const examples = [
     file: 'missing-viewbox.svg',
     title: 'Missing viewBox',
     box: '0 0 16 16',
-    action: 'Add viewBox',
-    warning: /Without a viewBox/,
+    action: 'Make it resize',
+    warning: /may not resize/,
   },
   {
     file: 'empty-space.svg',
@@ -110,32 +132,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
           await expect(thumbnail).toBeVisible({timeout: 15000})
           await checkPreview(thumbnail)
           // A selected Studio row can provide enough contrast on its own.
-          const screenshot = await thumbnail.screenshot({animations: 'disabled', timeout: 5000})
-          const visiblePixels = await page.evaluate(async (png) => {
-            const image = new Image()
-            image.src = 'data:image/png;base64,' + png
-            await image.decode()
-            const canvas = document.createElement('canvas')
-            canvas.width = image.width
-            canvas.height = image.height
-            const context = canvas.getContext('2d')
-            if (!context) throw new Error('Cannot read thumbnail')
-            context.drawImage(image, 0, 0)
-            const {data} = context.getImageData(0, 0, image.width, image.height)
-            const padding = 4 * (image.width + 1)
-            let count = 0
-            for (let index = 0; index < data.length; index += 4) {
-              // The red badge and Studio selection blue can have similar brightness.
-              if (
-                [0, 1, 2].some(
-                  (channel) => Math.abs(data[index + channel] - data[padding + channel]) > 60,
-                )
-              )
-                count++
-            }
-            return count
-          }, screenshot.toString('base64'))
-          expect(visiblePixels).toBeGreaterThan(3)
+          const visiblePixels = async () => {
+            const screenshot = await thumbnail.screenshot({animations: 'disabled', timeout: 5000})
+            return page.evaluate(countVisiblePixels, screenshot.toString('base64'))
+          }
+          // The row changes its color first and the thumbnail follows a moment later.
+          await expect.poll(visiblePixels).toBeGreaterThan(3)
           if (asset.file === 'fine-lines.svg')
             expect(
               Number(await thumbnail.locator('path').getAttribute('stroke-width')),
@@ -156,13 +158,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
             await image.evaluate((element: HTMLImageElement) => element.decode())
             const bounds = await image.boundingBox()
             expect(bounds?.width).toBe(size)
-            expect(bounds?.height).toBeCloseTo(
-              asset.file === 'white-lettering.svg' ? (size * 60) / 220 : size,
-              1,
-            )
+            expect(bounds?.height).toBe(size)
           }),
         )
-        const button = (name: string) => page.getByRole('button', {name, exact: true})
+        // The bar offers a trim too. The warning comes after it.
+        const button = (name: string) => page.getByRole('button', {name, exact: true}).last()
         if (asset.action) await expect(button(asset.action)).toBeEnabled()
         await capture('field', field.locator('..'))
         if (asset.file === 'white-logo.svg') {
@@ -183,12 +183,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
         if (asset.action) {
           await expect(page.getByText(asset.warning)).toBeVisible()
           await button(asset.action).click()
-          await expect(button('Apply fix')).toBeVisible()
+          await expect(button('Apply')).toBeVisible()
           expect(await readDraft()).toEqual([])
           await capture('preview', field.locator('..'))
-          await button('Cancel fix').click()
+          await button('Cancel').click()
           await button(asset.action).click()
-          await button('Apply fix').click()
+          await button('Apply').click()
           await expect
             .poll(readDraft, {timeout: 30000})
             .toEqual([expect.stringContaining(`viewBox="${fieldBox}"`)])

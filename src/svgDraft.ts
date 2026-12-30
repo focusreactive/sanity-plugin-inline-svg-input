@@ -87,7 +87,7 @@ export function geometryError(markup: string) {
   return null
 }
 
-export function previewDraft(markup: string, error = geometryError(markup)) {
+export function previewDraft(markup: string, error = geometryError(markup), color?: string) {
   if (error) return null
   if (/<!DOCTYPE|<\?(?!xml\s)/i.test(markup) || !inspectSvg(markup)) return null
   const root = parseRoot(markup)
@@ -120,14 +120,15 @@ export function previewDraft(markup: string, error = geometryError(markup)) {
     )
   )
     return null
-  return isolatedImage(clean)
+  return isolatedImage(clean, color)
 }
 
-export function isolatedImage(clean: string) {
+export function isolatedImage(clean: string, color?: string) {
   // Standalone SVG images need a namespace, even when the inline source omits it.
   const image = parseRoot(clean)
   if (image.tagName !== 'svg') return null
   image.setAttribute('xmlns', namespace)
+  if (color && !image.hasAttribute('color')) image.setAttribute('color', color)
   return (
     'data:image/svg+xml;charset=utf-8,' +
     encodeURIComponent(new XMLSerializer().serializeToString(image))

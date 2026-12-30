@@ -14,6 +14,8 @@ pnpm shots               # only the screenshot tests
 SHOTS_DIR=/some/folder pnpm shots   # write the PNGs somewhere else
 ```
 
+The harness uses port 5179. If another program holds it, set `HARNESS_PORT` to a free one, for the Studio tests too.
+
 Screenshots land in `e2e/screenshots/` by default (ignored by git). They are for a person to look at, not compared against a baseline.
 
 ## One-time setup for real-Studio shots
@@ -35,4 +37,4 @@ With those set, `pnpm test:e2e` starts `dev/studio` on port 3333, signs in by wr
 
 To try the dev Studio by hand: `SANITY_STUDIO_PROJECT_ID=<id> SANITY_STUDIO_DATASET=e2e pnpm dev:studio`.
 
-To put the test dataset back to a clean state, run `node dev/studio/reset.mjs` with the same three variables. It deletes every test document, drafts included, and adds each drawing from `test/fixtures/`, one shared SVG and two pages that use it.
+To put the test dataset back to a clean state, run `node dev/studio/reset.mjs` with the same three variables. It deletes every test document, drafts included, and adds each drawing from `test/fixtures/`, one shared SVG and two pages that use it, and three **Field widths** documents. Those show one drawing in a wide field and in two narrow ones, with every option on.

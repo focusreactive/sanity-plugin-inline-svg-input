@@ -2,7 +2,9 @@ import DOMPurify from 'isomorphic-dompurify'
 import {useEffect, useMemo, useRef, useState} from 'react'
 
 import {inspectSvg, sanitizeSvg} from './svg'
+import {canTrim, dependsOnCanvas, withCanvas} from './svgCanvas'
 import {geometryError, isolatedImage} from './svgDraft'
+import {motion, stillMarkup} from './svgPlayback'
 
 export const backdrop = {light: '#f6f7fa', dark: '#303641', neutral: '#858585'}
 type Contrast = keyof typeof backdrop
@@ -23,16 +25,19 @@ function imageSource(value: string) {
   if (!body) return ''
   for (const use of body.querySelectorAll('use')) {
     for (const attribute of Array.from(use.attributes)) {
-      if (attribute.localName === 'href' && !/^#[\w.-]+$/.test(attribute.value))
+      if (attribute.localName === 'href' && !/^#\S+$/.test(attribute.value))
         use.removeAttributeNode(attribute)
     }
   }
   return body.innerHTML
 }
 
-function source(value: string) {
+function source(value: string, still: boolean) {
   const isolated = /<(?:style|use)\b/i.test(value)
-  const markup = imageSource(value)
+  const clean = imageSource(value)
+  const frozen = still ? stillMarkup(clean) : clean
+  // A still without styles or reuse is set as innerHTML, so it goes through the sanitizer again.
+  const markup = still && !isolated ? sanitizeSvg(frozen) : frozen
   const documentRoot = new DOMParser().parseFromString(markup, 'image/svg+xml').documentElement
   const viewBox = documentRoot.getAttribute('viewBox')
   const dimensions =
@@ -55,10 +60,7 @@ function source(value: string) {
     dimensions[3] > 0 &&
     Boolean(inspectSvg(value)) &&
     !geometryError(value)
-  const moving =
-    /<(?:animate\w*|set|discard)\b|(?:animation|transition)(?:-[a-z-]+)?\s*:|@(?:-webkit-)?keyframes/i.test(
-      value,
-    )
+  const moving = motion.test(value)
   return {
     value,
     markup,
@@ -72,15 +74,19 @@ function source(value: string) {
 }
 type Source = ReturnType<typeof source>
 
-function repair(original: string, box: string) {
-  const root = new DOMParser().parseFromString(original, 'image/svg+xml').documentElement
-  if (
-    root.tagName !== 'svg' ||
-    /<(?:script|foreignObject)\b|\son\w+\s*=|javascript:|<!DOCTYPE/i.test(original)
-  )
-    return undefined
-  root.setAttribute('viewBox', box)
-  return new XMLSerializer().serializeToString(root.ownerDocument)
+// Rounds outwards to numbers a person can read, so that nothing painted is cut.
+function roundBox([left, top, width, height]: number[]) {
+  const digits = Math.max(0, 3 - Math.ceil(Math.log10(Math.max(width, height))))
+  const factor = 10 ** digits
+  const down = (value: number) => Math.floor(value * factor + 1e-6) / factor
+  const up = (value: number) => Math.ceil(value * factor - 1e-6) / factor
+  const start = [down(left), down(top)]
+  return [
+    ...start,
+    ...[up(left + width) - start[0], up(top + height) - start[1]].map((value) =>
+      Number(value.toFixed(digits)),
+    ),
+  ]
 }
 
 function theme(host: HTMLElement): Theme {
@@ -107,31 +113,11 @@ function theme(host: HTMLElement): Theme {
   return {background, color: getComputedStyle(host.parentElement ?? host).color}
 }
 
-function drawing(input: Source, color: string, box?: string) {
+function drawing(input: Source, color: string, box?: number[]) {
   const root = input.documentRoot.ownerDocument.importNode(input.documentRoot, true)
   if (color && !root.hasAttribute('color')) root.setAttribute('color', color)
-  if (box) root.setAttribute('viewBox', box)
+  if (box) root.setAttribute('viewBox', box.join(' '))
   return root
-}
-
-// A new viewBox changes the meaning of cx="50%" and can move a visible
-// shape completely outside the crop. Root dimensions size the outer viewport.
-function dependsOnViewport(root: Element) {
-  const relative = /%|\d(?:[sld]?v(?:w|h|min|max|i|b))\b|@media/i
-  for (const element of [root, ...root.querySelectorAll('*')]) {
-    if (element.localName === 'style' && relative.test(element.textContent ?? '')) return true
-    for (const attribute of element.attributes) {
-      if (element === root && /^(width|height)$/.test(attribute.name)) continue
-      if (
-        /^(offset|fill|stroke|opacity|fill-opacity|stroke-opacity|stop-color|stop-opacity)$/.test(
-          attribute.name,
-        )
-      )
-        continue
-      if (relative.test(attribute.value)) return true
-    }
-  }
-  return false
 }
 
 async function measure(input: Source, appearance: Theme, thumbnail: boolean) {
@@ -144,6 +130,11 @@ async function measure(input: Source, appearance: Theme, thumbnail: boolean) {
   root.setAttribute('viewBox', input.dimensions.join(' '))
   root.setAttribute('width', String(columns))
   root.setAttribute('height', String(rows))
+  // A size in the file's own CSS would win, and the drawing would seem to fill only a part.
+  root.setAttribute(
+    'style',
+    `${root.getAttribute('style') ?? ''};width:${columns}px!important;height:${rows}px!important`,
+  )
   const url = isolatedImage(root.outerHTML)
   if (!url) return null
   const image = new Image()
@@ -211,31 +202,75 @@ async function measure(input: Source, appearance: Theme, thumbnail: boolean) {
   }
   const paintedWidth = ((maximumX + 1 - minimumX) * width) / columns
   const paintedHeight = ((maximumY + 1 - minimumY) * height) / rows
-  const margin = Math.max(paintedWidth, paintedHeight) / 10
   const tiny = paintedWidth <= width / 5 && paintedHeight <= height / 5
-  const trim = tiny && !dependsOnViewport(input.documentRoot)
-  const box = input.missing
-    ? input.dimensions.join(' ')
-    : trim
-      ? [
-          left + (minimumX * width) / columns - margin,
-          top + (minimumY * height) / rows - margin,
-          paintedWidth + 2 * margin,
-          paintedHeight + 2 * margin,
-        ].join(' ')
-      : undefined
-  return {contrast, tiny, box, repair: box && !thumbnail ? repair(input.value, box) : undefined}
+  if (input.missing) {
+    const box = input.dimensions
+    return {
+      contrast,
+      tiny,
+      box,
+      spacious: false,
+      repair: thumbnail ? undefined : withCanvas(input.value, box),
+    }
+  }
+  // The margin is the one the drawing already has on its tightest side, a tenth at most. A drawing
+  // that touches an edge stays there, so a trim never adds space or moves artwork off centre.
+  const blank = Math.min(minimumX, minimumY, columns - 1 - maximumX, rows - 1 - maximumY)
+  const tenth = Math.max(paintedWidth, paintedHeight) / 10
+  const margin = tiny ? tenth : Math.min(tenth, (blank * width) / columns)
+  const crop = roundBox([
+    left + (minimumX * width) / columns - margin,
+    top + (minimumY * height) / rows - margin,
+    paintedWidth + 2 * margin,
+    paintedHeight + 2 * margin,
+  ])
+  // Less than a twentieth is the margin of an ordinary icon, not space worth cutting.
+  const spacious = tiny || crop[2] < width * 0.95 || crop[3] < height * 0.95
+  const possible = spacious && !dependsOnCanvas(input.documentRoot)
+  return {
+    contrast,
+    tiny,
+    // Only a drawing that is hard to see is enlarged without being asked.
+    box: tiny && possible ? crop : undefined,
+    spacious,
+    repair:
+      possible && !thumbnail && canTrim(input.value) ? withCanvas(input.value, crop) : undefined,
+  }
+}
+
+/** Whether the drawing can be trimmed, or what stands in the way. */
+export type TrimState =
+  | 'ready'
+  | 'measuring'
+  | 'filled'
+  | 'fixedSize'
+  | 'moving'
+  | 'unknown'
+  | 'refused'
+
+function trimState(
+  input: Source,
+  measured: boolean,
+  measurement: Awaited<ReturnType<typeof measure>> | undefined,
+): TrimState {
+  if (input.moving) return 'moving'
+  if (!input.valid) return 'refused'
+  if (!measured) return 'measuring'
+  if (!measurement) return 'unknown'
+  if (measurement.repair) return input.missing ? 'fixedSize' : 'ready'
+  return !input.missing && !measurement.spacious ? 'filled' : 'refused'
 }
 
 export function useSvgVisibility(
   value: string | undefined,
   thumbnail = false,
   background = 'Auto',
+  still = false,
 ) {
   const host = useRef<HTMLDivElement>(null)
   const input = useMemo(
-    () => (value && typeof DOMParser !== 'undefined' ? source(value) : null),
-    [value],
+    () => (value && typeof DOMParser !== 'undefined' ? source(value, still) : null),
+    [value, still],
   )
   const [result, setResult] = useState<{
     input: Source
@@ -296,7 +331,14 @@ export function useSvgVisibility(
       'data-svg-measured': current ? 'true' : undefined,
       'data-contrast': contrast,
     }
-    if (!input) return {host, attributes, markup: value ? sanitizeSvg(value) : ''}
+    if (!input)
+      return {
+        host,
+        attributes,
+        color,
+        markup: value ? sanitizeSvg(value) : '',
+        trim: 'refused' as const,
+      }
     const box = measurement?.box
     let markup = input.isolated ? '' : input.markup
     if (box && !input.isolated) markup = sanitizeSvg(drawing(input, '', box).outerHTML)
@@ -311,17 +353,18 @@ export function useSvgVisibility(
     return {
       host,
       attributes,
+      color,
       markup,
       image,
       sample,
       contrast,
-      repair: measurement?.repair,
-      action: input.missing ? 'Add viewBox' : 'Trim empty space',
-      warning: input.missing
-        ? 'Without a viewBox, this SVG may not scale on your site.'
+      problem: input.missing
+        ? ('fixedSize' as const)
         : measurement?.tiny
-          ? 'Most of this SVG is empty space, so the drawing may look tiny on your site.'
+          ? ('tiny' as const)
           : undefined,
+      repair: measurement?.repair,
+      trim: trimState(input, Boolean(current), measurement),
     }
   }, [value, input, current, measurement, contrast, color, thumbnail])
 }

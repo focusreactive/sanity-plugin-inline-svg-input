@@ -1,6 +1,7 @@
 import {expect, test} from '@playwright/test'
 
 import {fixture} from '../test/fixture'
+import {mount} from './field'
 
 for (const file of [
   'white-fill',
@@ -32,7 +33,7 @@ for (const file of [
       await expect(thumbnail).toHaveAttribute('data-svg-measured', 'true')
       await Promise.all(
         [field, thumbnail].map(async (preview) => {
-          const drawing = preview.locator('svg, img')
+          const drawing = preview.locator('svg, img:not([data-svg-size])')
           await expect(drawing).toBeVisible()
           await drawing.evaluate(async (element) => {
             if (element instanceof HTMLImageElement) await element.decode()
@@ -51,9 +52,9 @@ for (const file of [
       )
       if (file.startsWith('white-')) return
       const trim = file.startsWith('tiny-')
-      await page.getByRole('button', {name: trim ? 'Trim empty space' : 'Add viewBox'}).click()
+      await page.getByText(trim ? 'Trim empty space' : 'Make it resize', {exact: true}).click()
       await expect(stored).toHaveJSProperty('textContent', source)
-      await page.getByRole('button', {name: 'Apply fix'}).click()
+      await page.getByRole('button', {name: 'Apply'}).click()
       const box = await stored.evaluate((element) =>
         new DOMParser()
           .parseFromString(element.textContent ?? '', 'image/svg+xml')
@@ -74,6 +75,52 @@ for (const file of [
     })
   }
 }
+
+const drawings = {
+  // Each of these is measured right, but a new viewBox or a real font would change it.
+  'a reused symbol':
+    '<svg viewBox="0 0 100 100"><symbol id="a" viewBox="0 0 24 24"><path d="M8 8h8v4H8z"/></symbol><use href="#a"/></svg>',
+  'a nested drawing':
+    '<svg viewBox="0 0 100 100"><svg viewBox="0 0 24 24"><path d="M8 8h8v4H8z"/></svg></svg>',
+  'live text': '<svg viewBox="0 0 100 100"><text x="30" y="50" font-size="12">Logo</text></svg>',
+}
+for (const [name, value] of Object.entries(drawings)) {
+  test(`Trim stays off for ${name}`, async ({page}) => {
+    await page.goto('/')
+    const field = await mount(page, {value, options: {}, width: 600})
+    await expect(
+      field.getByRole('button', {name: 'Trim empty space. Not possible in this file'}),
+    ).toBeVisible()
+  })
+}
+
+test('Trim keeps a reused shape whose name is not in Latin letters', async ({page}) => {
+  await page.goto('/')
+  const field = await mount(page, {
+    value:
+      '<svg viewBox="0 0 200 200"><g id="икона"><path d="M80 80h20v20H80z"/></g><use href="#икона" x="50" y="50"/></svg>',
+    options: {},
+    width: 600,
+  })
+  await field.getByRole('button', {name: 'Trim empty space'}).click()
+  await field.getByRole('button', {name: 'Apply'}).click()
+  // The copy ends at 150, 150. The margin is a tenth of both shapes together.
+  await expect(field.getByTestId('mounted-value')).toContainText('viewBox="73 73 84 84"')
+})
+
+test('a size in the CSS of a file is not taken for empty space', async ({page}) => {
+  await page.goto('/')
+  const field = await mount(page, {
+    value:
+      '<svg style="width:24px;height:24px" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>',
+    options: {},
+    width: 600,
+  })
+  await expect(
+    field.getByRole('button', {name: 'Trim empty space. No empty space to cut'}),
+  ).toBeVisible()
+  await expect(field.getByText(/empty space/)).toHaveCount(0)
+})
 
 test('a failed pixel read leaves the Studio background and stored drawing alone', async ({
   page,

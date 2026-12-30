@@ -55,17 +55,20 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const button = (name: string) => page.getByRole('button', {name, exact: true})
       const savedIcon = () => request('query', {query: '*[_id == $draft][0].icon', params: {draft}})
       const preview = page.locator('svg[viewBox="0 0 100 100"] path')
-      await button('Optimize SVG').click()
-      await expect(button('Use smaller version')).toBeVisible()
-      const comparison = await page.locator('output').filter({hasText: 'optimized'}).innerText()
+      await button('Reduce file size').click()
+      await expect(button('Apply')).toBeVisible()
+      const comparison = await page
+        .locator('output')
+        .filter({hasText: 'It looks the same'})
+        .innerText()
       await capture('size-comparison')
-      await button('Keep original').click()
-      await expect(button('Use smaller version')).toBeHidden()
+      await button('Cancel').click()
+      await expect(button('Apply')).toBeHidden()
       expect(await savedIcon()).toBeNull()
       expect(await request('query', {query: '*[_id == $id][0].icon', params: {id}})).toBe(compass)
 
-      await button('Optimize SVG').click()
-      await button('Use smaller version').click()
+      await button('Reduce file size').click()
+      await button('Apply').click()
       // Studio first creates the draft as a copy of the published document, then saves the change.
       let smaller = compass
       await expect
@@ -73,7 +76,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
         .not.toBe(compass)
       expect(Buffer.byteLength(smaller)).toBeLessThan(Buffer.byteLength(compass))
       expect(comparison).toBe(
-        formatComparison(Buffer.byteLength(compass), Buffer.byteLength(smaller)),
+        formatComparison(Buffer.byteLength(compass), Buffer.byteLength(smaller)) +
+          '. It looks the same.',
       )
       expect(smaller).toContain('#172135')
       await expect(page.getByText(formatSize(Buffer.byteLength(smaller)))).toBeVisible()
@@ -83,7 +87,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(button('Dark')).toHaveAttribute('aria-pressed', 'true')
       await expect(preview).toHaveCSS('fill', 'rgb(23, 33, 53)')
       await capture('text-color-before')
-      await button('Use text color').click()
+      await button('Match text color').click()
       await expect
         .poll(savedIcon, {timeout: 30000})
         .toBe(smaller.replace('#172135', 'currentColor'))
@@ -101,7 +105,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
       await page.locator('input[name="inline-svg"]').setInputFiles('test/fixtures/logo.svg')
       await expect.poll(savedIcon, {timeout: 30000}).toContain('linearGradient')
-      await expect(button('Use text color')).toBeHidden()
+      await expect(button('Match text color')).toBeHidden()
 
       const rotatingCompass = compass.replace(
         '/>',
@@ -115,8 +119,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
         buffer: Buffer.from(rotatingCompass),
       })
       await expect.poll(savedIcon, {timeout: 30000}).toBe(rotatingCompass)
-      await button('Optimize SVG').click()
-      await button('Use smaller version').click()
+      // At this width the menu holds the tools.
+      await button('More').click()
+      await page.getByRole('menuitem', {name: 'Reduce file size'}).click()
+      await button('Apply').click()
       // The query can briefly return the previous upload while the draft is indexed.
       let optimizedAnimation = ''
       await expect
