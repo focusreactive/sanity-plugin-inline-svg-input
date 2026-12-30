@@ -121,7 +121,7 @@ defineField({
 
 The field shows a still picture and plays the animation already in the file, CSS keyframes or SVG animation elements, only after a click on **Play**. It plays inside an isolated image, so the file's styles can't reach the Studio, no script runs and nothing loads from another server. The stored value never changes.
 
-Playback stays off when the editor's computer is set to reduce motion. An animation that needs a script, a click or a hover can't play. In both cases the field says so. A script never runs. If the Studio's content security policy blocks `data:` images, the still picture stays. With playback on, the preview leaves out links to other servers and SVG files embedded as pictures.
+Playback stays off when the editor's computer is set to reduce motion. An animation that needs a script, a click or a hover can't play. In both cases the field says so. If the Studio's content security policy blocks `data:` images, the still picture stays. With playback on, the preview leaves out links to other servers and SVG files embedded as pictures.
 
 ### Reduce the file size and match the text color
 

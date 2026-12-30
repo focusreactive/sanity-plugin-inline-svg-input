@@ -277,7 +277,7 @@ export function SvgToolbar({
           </FileLabel>
         ) : readOnly || slim ? (
           <Hidden as="label" htmlFor={fileInput.id}>
-            Replace SVG
+            {readOnly ? 'SVG file' : 'Replace SVG'}
           </Hidden>
         ) : (
           <FileLabel htmlFor={fileInput.id}>
