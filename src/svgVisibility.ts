@@ -2,6 +2,7 @@ import DOMPurify from 'isomorphic-dompurify'
 import {useEffect, useMemo, useRef, useState} from 'react'
 
 import {inspectSvg, sanitizeSvg} from './svg'
+import {canTrim, dependsOnCanvas, withCanvas} from './svgCanvas'
 import {geometryError, isolatedImage} from './svgDraft'
 import {motion, stillMarkup} from './svgPlayback'
 
@@ -24,7 +25,7 @@ function imageSource(value: string) {
   if (!body) return ''
   for (const use of body.querySelectorAll('use')) {
     for (const attribute of Array.from(use.attributes)) {
-      if (attribute.localName === 'href' && !/^#[\w.-]+$/.test(attribute.value))
+      if (attribute.localName === 'href' && !/^#\S+$/.test(attribute.value))
         use.removeAttributeNode(attribute)
     }
   }
@@ -73,58 +74,6 @@ function source(value: string, still: boolean) {
 }
 type Source = ReturnType<typeof source>
 
-function outerSize(value: string | null) {
-  const match = /^(\d+(?:\.\d+)?|\.\d+)(px|em|rem|ex|pt|pc|mm|cm|in)?$/.exec(value?.trim() ?? '')
-  return match && {number: Number.parseFloat(match[1]), unit: match[2] ?? 'px'}
-}
-
-/** The file with a new viewBox, or nothing when the change could damage it. */
-function repair(original: string, box: number[]) {
-  const root = new DOMParser().parseFromString(original, 'image/svg+xml').documentElement
-  if (
-    root.tagName !== 'svg' ||
-    /<(?:script|foreignObject)\b|\son\w+\s*=|javascript:|<!DOCTYPE/i.test(original)
-  )
-    return undefined
-  root.setAttribute('viewBox', box.join(' '))
-  // An outer size in the old shape would bring the empty space back. The new shape fits inside it.
-  const width = outerSize(root.getAttribute('width'))
-  const height = outerSize(root.getAttribute('height'))
-  if (width && height) {
-    if (width.unit !== height.unit) return undefined
-    const scale = Math.min(width.number / box[2], height.number / box[3])
-    for (const [name, size, old] of [
-      ['width', box[2], width],
-      ['height', box[3], height],
-    ] as const) {
-      // Whole pixels, rounded up so that the drawing keeps its size.
-      const exact = size * scale
-      const round = old.unit === 'px' ? Math.ceil(exact - 1e-6) : Math.ceil(exact * 100) / 100
-      const unit = root
-        .getAttribute(name)
-        ?.trim()
-        .replace(/^[\d.]+/, '')
-      root.setAttribute(name, Math.min(round, old.number) + (unit ?? ''))
-    }
-  }
-  return new XMLSerializer().serializeToString(root.ownerDocument)
-}
-
-// The painted pixels are measured in an image, which loads nothing and has no fonts of the site.
-// Where the real drawing can be larger than the measured one, a trim could cut it.
-function canTrim(original: string) {
-  const root = new DOMParser().parseFromString(original, 'image/svg+xml').documentElement
-  const styles = Array.from(root.querySelectorAll('style'), (style) => style.textContent).join('\n')
-  return (
-    !root.querySelector('text') &&
-    !/href\s*=\s*["'](?!#|data:)|url\(\s*["']?(?!["']?(?:#|data:))|@import/i.test(original) &&
-    // A size from CSS wins over the attributes, and a stretched drawing would lose its shape.
-    !/(?:^|[;\s])(?:width|height)\s*:/i.test(root.getAttribute('style') ?? '') &&
-    !/\bsvg\b[^{}]*\{[^}]*\b(?:width|height)\s*:/i.test(styles) &&
-    !/none|slice/.test(root.getAttribute('preserveAspectRatio') ?? '')
-  )
-}
-
 // Rounds outwards to numbers a person can read, so that nothing painted is cut.
 function roundBox([left, top, width, height]: number[]) {
   const digits = Math.max(0, 3 - Math.ceil(Math.log10(Math.max(width, height))))
@@ -169,52 +118,6 @@ function drawing(input: Source, color: string, box?: number[]) {
   if (color && !root.hasAttribute('color')) root.setAttribute('color', color)
   if (box) root.setAttribute('viewBox', box.join(' '))
   return root
-}
-
-// Attributes that are a share of the canvas when they are left out.
-const canvasDefaults = [
-  {tags: ['mask'], units: 'maskUnits', needs: ['x', 'y', 'width', 'height']},
-  {tags: ['filter'], units: 'filterUnits', needs: ['x', 'y', 'width', 'height']},
-  {tags: ['linearGradient'], units: 'gradientUnits', needs: ['x2']},
-  {tags: ['radialGradient'], units: 'gradientUnits', needs: ['cx', 'cy', 'r']},
-]
-
-function fillsViewport(root: Element, element: Element) {
-  const lacks = (names: string[]) => names.some((name) => !element.hasAttribute(name))
-  const {localName} = element
-  if (localName === 'svg') return element !== root && lacks(['width', 'height'])
-  if (localName === 'use') {
-    const id = Array.from(element.attributes)
-      .find((attribute) => attribute.name.replace('xlink:', '') === 'href')
-      ?.value.slice(1)
-    const target = Array.from(root.querySelectorAll('symbol,svg')).some((entry) => entry.id === id)
-    return target && lacks(['width', 'height'])
-  }
-  return canvasDefaults.some(
-    ({tags, units, needs}) =>
-      tags.includes(localName) && element.getAttribute(units) === 'userSpaceOnUse' && lacks(needs),
-  )
-}
-
-// A new viewBox changes the meaning of cx="50%" and can move a visible
-// shape completely outside the crop. Root dimensions size the outer viewport.
-function dependsOnViewport(root: Element) {
-  const relative = /%|\d(?:[sld]?v(?:w|h|min|max|i|b))\b|@media/i
-  for (const element of [root, ...root.querySelectorAll('*')]) {
-    if (fillsViewport(root, element)) return true
-    if (element.localName === 'style' && relative.test(element.textContent ?? '')) return true
-    for (const attribute of element.attributes) {
-      if (element === root && /^(width|height)$/.test(attribute.name)) continue
-      if (
-        /^(offset|fill|stroke|opacity|fill-opacity|stroke-opacity|stop-color|stop-opacity)$/.test(
-          attribute.name,
-        )
-      )
-        continue
-      if (relative.test(attribute.value)) return true
-    }
-  }
-  return false
 }
 
 async function measure(input: Source, appearance: Theme, thumbnail: boolean) {
@@ -307,7 +210,7 @@ async function measure(input: Source, appearance: Theme, thumbnail: boolean) {
       tiny,
       box,
       spacious: false,
-      repair: thumbnail ? undefined : repair(input.value, box),
+      repair: thumbnail ? undefined : withCanvas(input.value, box),
     }
   }
   // The margin is the one the drawing already has on its tightest side, a tenth at most. A drawing
@@ -323,14 +226,15 @@ async function measure(input: Source, appearance: Theme, thumbnail: boolean) {
   ])
   // Less than a twentieth is the margin of an ordinary icon, not space worth cutting.
   const spacious = tiny || crop[2] < width * 0.95 || crop[3] < height * 0.95
-  const possible = spacious && !dependsOnViewport(input.documentRoot)
+  const possible = spacious && !dependsOnCanvas(input.documentRoot)
   return {
     contrast,
     tiny,
     // Only a drawing that is hard to see is enlarged without being asked.
     box: tiny && possible ? crop : undefined,
     spacious,
-    repair: possible && !thumbnail && canTrim(input.value) ? repair(input.value, crop) : undefined,
+    repair:
+      possible && !thumbnail && canTrim(input.value) ? withCanvas(input.value, crop) : undefined,
   }
 }
 

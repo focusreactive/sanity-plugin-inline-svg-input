@@ -94,6 +94,20 @@ for (const [name, value] of Object.entries(drawings)) {
   })
 }
 
+test('Trim keeps a reused shape whose name is not in Latin letters', async ({page}) => {
+  await page.goto('/')
+  const field = await mount(page, {
+    value:
+      '<svg viewBox="0 0 200 200"><g id="икона"><path d="M80 80h20v20H80z"/></g><use href="#икона" x="50" y="50"/></svg>',
+    options: {},
+    width: 600,
+  })
+  await field.getByRole('button', {name: 'Trim empty space'}).click()
+  await field.getByRole('button', {name: 'Apply'}).click()
+  // The copy ends at 150, 150. The margin is a tenth of both shapes together.
+  await expect(field.getByTestId('mounted-value')).toContainText('viewBox="73 73 84 84"')
+})
+
 test('a size in the CSS of a file is not taken for empty space', async ({page}) => {
   await page.goto('/')
   const field = await mount(page, {

@@ -383,6 +383,14 @@ it.each([
   ['text in a font of the site', '', `${shape}<text x="40" y="90">Logo</text>`],
   ['a picture from another server', '', `${shape}<image href="https://example.com/a.png"/>`],
   ['a size in CSS', 'style="width:300px;height:300px"', shape],
+  ['a size in a style rule', 'class="i"', `<style>.i{width:300px;height:300px}</style>${shape}`],
+  ['a picture that is a drawing itself', '', `${shape}<image href="data:image/svg+xml,a"/>`],
+  ['a style from another server', '', `<style>@import "a.css";</style>${shape}`],
+  [
+    'a line that keeps its width on a site',
+    '',
+    '<path vector-effect="non-scaling-stroke" d="M9 9h9"/>',
+  ],
   ['a stretched drawing', 'preserveAspectRatio="none"', shape],
   ['two units', 'width="2in" height="50mm"', shape],
 ])('does not trim %s, which a trim could cut', async (_name, attributes, body) => {
@@ -393,12 +401,39 @@ it.each([
   expect(changed).not.toHaveBeenCalled()
 })
 
-it('trims a reused shape and a mask with sizes of their own', async () => {
+// Percentages of the shape, embedded pictures and harmless words that design tools write.
+it.each([
+  [
+    'a mask and a reused shape with sizes of their own',
+    `<mask id="a" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200">${shape}</mask><g id="b" mask="url(#a)">${shape}</g><use href="#b"/>`,
+  ],
+  [
+    'a gradient across a shape',
+    `<linearGradient id="a" x1="50%" y1="0%" x2="50%" y2="100%"><stop offset="0%"/></linearGradient>${shape}`,
+  ],
+  [
+    'a shadow',
+    `<filter id="a" x="-20%" y="-20%" width="140%" height="140%" filterUnits="objectBoundingBox"/>${shape}`,
+  ],
+  [
+    'a gradient that takes its size from another one',
+    `<linearGradient id="a" x2="9"/><linearGradient id="b" href="#a" gradientUnits="userSpaceOnUse"/>${shape}`,
+  ],
+  ['an embedded picture', `${shape}<image href="data:image/png;base64,3vh+9vw="/>`],
+  ['a style for lines', `<style>.svg-line,svg path{stroke-width:2}</style>${shape}`],
+  ['a reference in quotes', `<path style="fill:url(&quot;#g&quot;)" d="M0 0h9v9z"/>`],
+  ['a link', `<a href="https://example.com">${shape}</a>`],
+  ['a label with a percentage', `<g aria-label="100% cotton">${shape}</g>`],
+])('trims a file with %s', async (_name, body) => {
   painted = {left: 0.2, top: 0.42, right: 0.8, bottom: 0.58}
-  field(
-    `<svg viewBox="0 0 200 200"><mask id="a" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200">${shape}</mask><g id="b" mask="url(#a)">${shape}</g><use href="#b"/></svg>`,
-  )
+  field(`<svg viewBox="0 0 200 200">${body}</svg>`)
   await vi.waitFor(() => expect(trim().getAttribute('aria-disabled')).toBeNull())
+})
+
+it('reads a stylesheet that repeats itself without freezing', async () => {
+  painted = {left: 0.2, top: 0.42, right: 0.8, bottom: 0.58}
+  field(`<svg viewBox="0 0 200 200"><style>${'svg '.repeat(100_000)}</style>${shape}</svg>`)
+  await vi.waitFor(() => expect(trim().getAttribute('aria-disabled')).toBeNull(), 3000)
 })
 
 it('gives an outer size in millimetres the new shape', async () => {

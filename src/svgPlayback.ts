@@ -10,6 +10,19 @@ export const motion =
 // existing style elements because a new element would shift :nth-child selectors.
 const stillRule = '@layer{*,*::before,*::after{animation:none!important;transition:none!important}}'
 
+/** Whether an attribute needs nothing from outside the file. */
+export function staysInFile(element: Element, attribute: Attr) {
+  const text = attribute.value.trim()
+  if (attribute.localName === 'href')
+    return (
+      text.startsWith('#') ||
+      (element.localName === 'image' && /^data:image\/(?:png|jpe?g|gif|webp|avif);/i.test(text))
+    )
+  return !/url\s*\(|image-set\s*\(|\\|\/\*/i.test(
+    text.replace(/url\(\s*(['"]?)#[^\s'")]*\1\s*\)/gi, ''),
+  )
+}
+
 // Parses sanitized markup in an inert document and removes every reference that leaves the file.
 // Stylesheet text is left alone: it only ever runs inside an isolated image, which loads nothing.
 function localDrawing(clean: string) {
@@ -18,18 +31,8 @@ function localDrawing(clean: string) {
   const root = template.content.querySelector('svg')
   if (!root) return null
   for (const element of [root, ...root.querySelectorAll('*')]) {
-    for (const attribute of Array.from(element.attributes)) {
-      const text = attribute.value.trim()
-      const local =
-        attribute.localName === 'href'
-          ? text.startsWith('#') ||
-            (element.localName === 'image' &&
-              /^data:image\/(?:png|jpe?g|gif|webp|avif);/i.test(text))
-          : !/url\s*\(|image-set\s*\(|\\|\/\*/i.test(
-              text.replace(/url\(\s*(['"]?)#[^\s'")]*\1\s*\)/gi, ''),
-            )
-      if (!local) element.removeAttributeNode(attribute)
-    }
+    for (const attribute of Array.from(element.attributes))
+      if (!staysInFile(element, attribute)) element.removeAttributeNode(attribute)
   }
   return root
 }
