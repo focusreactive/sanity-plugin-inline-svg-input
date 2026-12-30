@@ -177,7 +177,9 @@ describe('animation playback in the input', () => {
     click('Play animation')
     fireEvent.error(animation()!)
     expect(animation()).toBeNull()
-    expect(screen.getByText('Playback was blocked. The still preview is shown.')).toBeTruthy()
+    expect(
+      screen.getByText('This Studio blocks the animation. You see the still picture.'),
+    ).toBeTruthy()
     expect(container.querySelector('[data-background] svg path')).not.toBeNull()
     expect(onChange).not.toHaveBeenCalled()
   })
@@ -217,14 +219,16 @@ describe('animation playback in the input', () => {
     replace(fixture('logo.svg'))
     expect(animation()).toBeNull()
     expect(screen.queryByRole('button', {name: /animation/})).toBeNull()
-    expect(screen.getByText('No animation found in this SVG.')).toBeTruthy()
+    expect(screen.getByText(/no animation$/)).toBeTruthy()
   })
 
   it('explains a file that cannot play', () => {
     field(smil.replace('dur=', 'begin="click" dur='))
     expect(screen.queryByRole('button', {name: /animation/})).toBeNull()
     expect(
-      screen.getByText("This animation can't play here. It may need a script, a click or a hover."),
+      screen.getByText(
+        'This animation can’t play here. It may wait for a click or for the pointer.',
+      ),
     ).toBeTruthy()
   })
 
@@ -234,14 +238,13 @@ describe('animation playback in the input', () => {
     click('Play animation')
     preference.change(true)
     expect(animation()).toBeNull()
-    const button = screen.getByRole('button', {name: 'Play animation'})
-    expect(button.hasAttribute('disabled')).toBe(true)
+    expect(screen.queryByRole('button', {name: /animation/})).toBeNull()
     expect(
-      screen.getByText('Playback is off because your system asks for reduced motion.'),
+      screen.getByText('The animation is off because your computer is set to reduce motion.'),
     ).toBeTruthy()
     preference.change(false)
     expect(animation()).toBeNull()
-    expect(button.hasAttribute('disabled')).toBe(false)
+    expect(screen.getByRole('button', {name: 'Play animation'})).toBeTruthy()
     unmount()
     expect(preference.listeners.size).toBe(0)
     expect(onChange).not.toHaveBeenCalled()

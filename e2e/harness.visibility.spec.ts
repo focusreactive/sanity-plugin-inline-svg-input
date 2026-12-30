@@ -32,7 +32,7 @@ for (const file of [
       await expect(thumbnail).toHaveAttribute('data-svg-measured', 'true')
       await Promise.all(
         [field, thumbnail].map(async (preview) => {
-          const drawing = preview.locator('svg, img')
+          const drawing = preview.locator('svg, img:not([data-svg-size])')
           await expect(drawing).toBeVisible()
           await drawing.evaluate(async (element) => {
             if (element instanceof HTMLImageElement) await element.decode()
@@ -51,9 +51,9 @@ for (const file of [
       )
       if (file.startsWith('white-')) return
       const trim = file.startsWith('tiny-')
-      await page.getByRole('button', {name: trim ? 'Trim empty space' : 'Add viewBox'}).click()
+      await page.getByText(trim ? 'Trim empty space' : 'Make it resize', {exact: true}).click()
       await expect(stored).toHaveJSProperty('textContent', source)
-      await page.getByRole('button', {name: 'Apply fix'}).click()
+      await page.getByRole('button', {name: 'Apply'}).click()
       const box = await stored.evaluate((element) =>
         new DOMParser()
           .parseFromString(element.textContent ?? '', 'image/svg+xml')

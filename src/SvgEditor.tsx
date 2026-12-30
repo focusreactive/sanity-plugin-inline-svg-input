@@ -1,17 +1,20 @@
 import {useEffect, useRef, useMemo, useState} from 'react'
 import {styled} from 'styled-components'
 
+import {Button} from './controls'
 import {editDrawing, geometryError, previewDraft, visualFields} from './svgDraft'
 
 const Panel = styled.div`
-  padding: 12px;
   display: grid;
-  gap: 12px;
   grid-template-columns: minmax(0, 1fr);
-  font-size: 0.875rem;
-  color: var(--card-fg-color, inherit);
+  gap: 12px;
+  padding: 12px;
   border: 1px solid var(--card-border-color, currentColor);
   border-radius: 4px;
+  color: var(--card-fg-color, inherit);
+  font-size: 13px;
+  line-height: 1.4;
+
   img {
     width: 100%;
     height: 180px;
@@ -23,43 +26,48 @@ const Panel = styled.div`
     gap: 6px;
   }
   input,
-  textarea,
-  button {
-    background: transparent;
-    color: inherit;
+  textarea {
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 8px;
     border: 1px solid var(--card-border-color, currentColor);
     border-radius: 4px;
-    padding: 8px;
+    background: transparent;
+    color: inherit;
     font: inherit;
-    min-width: 0;
   }
   textarea {
     font-family: monospace;
     resize: vertical;
   }
-  div {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
+`
+
+/* The colors share one line and get narrower before they wrap, so that none drops down alone. */
+const Colors = styled.fieldset`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: 6px;
+    padding: 0;
   }
-  input[type='color'] {
-    height: 36px;
-    width: 60px;
+  input {
+    flex: 1 1 28px;
+    max-width: 60px;
+    height: 32px;
     padding: 2px;
     cursor: pointer;
   }
-  button {
-    cursor: pointer;
-    padding: 8px 14px;
-  }
-  button:first-child {
-    background: var(--card-fg-color, #171717);
-    color: var(--card-bg-color, white);
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
+`
+
+const Actions = styled.div`
+  display: flex;
+  gap: 8px;
 `
 
 export function SvgEditor({
@@ -125,12 +133,14 @@ export function SvgEditor({
               onChange={(event) => setFields({...fields, title: event.currentTarget.value})}
             />
           </label>
-          <div>
-            {fields.colors.map((color, index) => (
-              <label key={initialFields.colors[index]}>
-                Color {index + 1}
+          {fields.colors.length > 0 && (
+            <Colors>
+              <legend>{fields.colors.length > 1 ? 'Colors' : 'Color'}</legend>
+              {fields.colors.map((color, index) => (
                 <input
+                  key={initialFields.colors[index]}
                   type="color"
+                  aria-label={`Color ${index + 1}`}
                   value={color}
                   onChange={(event) => {
                     const colors = fields.colors.slice()
@@ -138,25 +148,26 @@ export function SvgEditor({
                     setFields({...fields, colors})
                   }}
                 />
-              </label>
-            ))}
-          </div>
+              ))}
+            </Colors>
+          )}
         </>
       )}
-      <div>
-        <button
+      <Actions>
+        <Button
           type="button"
+          data-look="solid"
           disabled={!preview}
           onClick={() => {
             if (preview) apply(markup)
           }}
         >
           Apply
-        </button>
-        <button type="button" onClick={cancel}>
+        </Button>
+        <Button type="button" data-look="outline" onClick={cancel}>
           Cancel
-        </button>
-      </div>
+        </Button>
+      </Actions>
     </Panel>
   )
 }

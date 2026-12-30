@@ -25,7 +25,16 @@ An SVG file built to run code when rendered: `<script>`, `onload`, `javascript:`
 `inlineSvg`: a `string` type whose input component is the inline SVG input. Projects use it as a field type, alone or inside arrays and objects.
 
 **Input**
-`InlineSvgInput` in `src/InlineSvgInput.tsx`: the field editors see in the Studio form. It uploads a file, shows the sanitized preview on a checkerboard, and removes the value after a confirm.
+`InlineSvgInput` in `src/InlineSvgInput.tsx`: the field editors see in the Studio form. It uploads a file, shows the sanitized preview on a checkerboard under a bar of tools, and removes the value after a confirm.
+
+**Bar**
+The row of tools above the picture, `src/SvgToolbar.tsx`. Tools that do not fit go into its menu. A tool that cannot change the current file is switched off and names the reason.
+
+**Still, playback**
+The still is the picture without any animation. Playback shows the file's own animation in an isolated image after a click on Play, and only in a field with `playback: true`.
+
+**Trim**
+Cutting the canvas of an SVG to its painted pixels plus a margin, by a new viewBox. The drawing itself does not change.
 
 **Preview item**
 `InlineSvgPreviewItem`: a component for a schema type's `components.preview`, shaped like the Studio's default array row, with the SVG where the media thumbnail would be.

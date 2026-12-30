@@ -1,15 +1,18 @@
-import {useEffect, useMemo, useRef, useState} from 'react'
+import {useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react'
 import {set, unset, useClient, type SanityClient, type StringInputProps} from 'sanity'
 import {styled} from 'styled-components'
 
+import {Button} from './controls'
 import {formatComparison, formatSize, warningThreshold} from './fileSize'
 import {inspectSvg, readSvgFile} from './svg'
 import {optimizeSvg, withTextColor} from './svgActions'
-import {backgrounds, useSvgBackground} from './svgBackground'
+import {useSvgBackground} from './svgBackground'
 import {previewDraft} from './svgDraft'
 import {SvgEditor} from './SvgEditor'
+import {SvgPicture, type Room} from './SvgPicture'
 import {playbackImage, preparePlayback, unstyledMarkup, useReducedMotion} from './svgPlayback'
-import {backdrop, useSvgVisibility} from './svgVisibility'
+import {SvgToolbar, type Tool} from './SvgToolbar'
+import {useSvgVisibility} from './svgVisibility'
 
 const Container = styled.div`
   position: relative;
@@ -17,156 +20,126 @@ const Container = styled.div`
   border-radius: 4px;
   color: var(--card-fg-color, inherit);
   background: var(--card-bg-color, transparent);
-  font-size: 0.875rem;
+  font-size: 13px;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 
   &:focus-within {
     border-color: var(--card-focus-ring-color, currentColor);
   }
-
-  p {
-    margin: 0;
-    padding: 0 12px 12px;
-  }
 `
 
-const Surface = styled.div`
-  &[data-contrast='light'] {
-    background-color: ${backdrop.light};
-    color: #171717;
-  }
-  &[data-contrast='dark'] {
-    background-color: ${backdrop.dark};
-    color: white;
-  }
-  &[data-contrast='neutral'] {
-    background-color: ${backdrop.neutral};
-    color: white;
-  }
-  &[data-sample-background='Light'] {
-    background: white;
-    color: #171717;
-  }
-  &[data-sample-background='Dark'] {
-    background: #171717;
-    color: white;
-  }
-`
-
-const Samples = styled(Surface)`
-  margin: 0;
-  border: 0;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding: 8px;
-  font-size: 12px;
-  span {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-`
-
-const Preview = styled(Surface)`
-  /* Derived from the surrounding Studio card, so the checkerboard follows light and dark mode
-     without reading the theme in JavaScript. */
-  --svg-bg-color: color-mix(in srgb, var(--card-fg-color, #171717) 7%, transparent);
-
-  background-image:
-    linear-gradient(45deg, var(--svg-bg-color) 25%, transparent 25%),
-    linear-gradient(-45deg, var(--svg-bg-color) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, var(--svg-bg-color) 75%),
-    linear-gradient(-45deg, transparent 75%, var(--svg-bg-color) 75%);
-  background-size: 20px 20px;
-  background-position:
-    0 0,
-    0 10px,
-    10px -10px,
-    -10px 0;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-
-  height: 240px;
-  overflow: hidden;
-  contain: paint;
-
-  &[data-background='Light'] {
-    background: white;
-    color: #171717;
-  }
-  &[data-background='Dark'] {
-    background: #171717;
-    color: white;
-  }
-
-  > img,
-  > svg {
-    width: 90%;
-    height: 85%;
-  }
-`
-
-const Controls = styled.div`
+/* What the field says stands under the picture, always at the same left edge. */
+const Line = styled.div`
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 8px 12px;
+  padding: 11px 12px;
+  border-top: 1px solid var(--card-border-color, currentColor);
+
+  > :first-child {
+    flex: 1;
+    min-width: min(180px, 100%);
+  }
+  &[data-tone='caution'] {
+    background: var(--card-badge-caution-bg-color, transparent);
+    color: var(--card-badge-caution-fg-color, inherit);
+  }
+  &[data-tone='critical'] {
+    background: var(--card-badge-critical-bg-color, transparent);
+    color: var(--card-badge-critical-fg-color, inherit);
+  }
+  &[data-tone='primary'] {
+    background: var(--card-badge-primary-bg-color, transparent);
+    color: var(--card-badge-primary-fg-color, inherit);
+  }
+`
+
+const Actions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  padding: 12px;
-
-  output {
-    flex-basis: 100%;
-  }
-
-  input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-  }
-
-  label,
-  button {
-    background: transparent;
-    border: 1px solid var(--card-border-color, currentColor);
-    border-radius: 4px;
-    font: inherit;
-    font-weight: 500;
-    color: inherit;
-    padding: 8px 12px;
-    cursor: pointer;
-  }
-
-  label:hover,
-  button:hover {
-    background: color-mix(in srgb, currentColor 7%, transparent);
-  }
-
-  button[aria-pressed='true'] {
-    background: var(--card-fg-color, #171717);
-    color: var(--card-bg-color, white);
-  }
-
-  input:focus-visible + label,
-  button:focus-visible {
-    outline: 2px solid var(--card-focus-ring-color, currentColor);
-    outline-offset: 2px;
-  }
-
-  input:disabled + label,
-  button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  span {
-    margin-right: auto;
-  }
 `
+
+const Facts = styled(Line)`
+  flex-direction: column;
+  align-items: stretch;
+  color: var(--card-muted-fg-color, inherit);
+`
+
+const Drop = styled.div`
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--card-bg-color, white) 88%, transparent);
+  font-weight: 500;
+  outline: 2px dashed var(--card-focus-ring-color, currentColor);
+  outline-offset: -6px;
+  pointer-events: none;
+`
+
+function Message({
+  text,
+  tone,
+  children,
+}: {
+  text: string
+  tone?: 'caution' | 'critical' | 'primary'
+  children?: ReactNode
+}) {
+  return (
+    <Line data-tone={tone}>
+      {tone === 'critical' ? <span role="alert">{text}</span> : <output>{text}</output>}
+      {children && <Actions>{children}</Actions>}
+    </Line>
+  )
+}
+
+function useRoom() {
+  const [element, setElement] = useState<HTMLElement | null>(null)
+  const [room, setRoom] = useState<Room>('wide')
+  useLayoutEffect(() => {
+    if (!element) return undefined
+    const measure = () => {
+      const width = element.offsetWidth
+      // Zero means a hidden field group, not a narrow field.
+      if (width) setRoom(width < 250 ? 'slim' : width < 440 ? 'narrow' : 'wide')
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [element])
+  return {room, container: element, setContainer: setElement}
+}
+
+const invalid =
+  'That was not a valid SVG. Choose an .svg file, or paste SVG code that starts with <svg>.'
+const recolored = 'The icon now takes the color of the text around it.'
+const repairs = {
+  fixedSize: {
+    warning: 'This SVG may not resize on your site.',
+    action: 'Make it resize',
+    done: 'The SVG can resize now.',
+  },
+  tiny: {
+    warning:
+      'Most of this SVG is empty space. On your site it may look tiny, as in the small boxes.',
+    action: 'Trim empty space',
+    done: 'Empty space trimmed.',
+  },
+}
+
+const unbroken = (dimensions: string) => dimensions.replaceAll(' ', '\u00a0')
+
+/** The control that takes the focus back when the button that was pressed is gone. */
+type Origin = Tool['key'] | 'background' | 'file'
 
 export function InlineSvgInput(props: StringInputProps) {
   // The standalone preview harness has no Studio provider.
@@ -209,16 +182,14 @@ const Input = ({
   } | null>(null)
   if (
     comparison &&
-    (comparison.id !== id ||
-      comparison.original !== value ||
-      readOnly ||
-      options?.optimize !== true)
+    (comparison.id !== id || comparison.original !== value || readOnly || options.optimize !== true)
   )
     setComparison(null)
+  const {room, container, setContainer} = useRoom()
   const inputRef = useRef<HTMLInputElement>(null)
-  const visualButton = useRef<HTMLButtonElement>(null)
-  const codeButton = useRef<HTMLButtonElement>(null)
-  const returnFocus = useRef<'edit' | 'editCode' | null>(null)
+  const moreButton = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef<Origin | null>(null)
+  const [dragging, setDragging] = useState(false)
   const canEditVisually = useMemo(
     () => options.edit && !readOnly && value && Boolean(previewDraft(value)),
     [options.edit, readOnly, value],
@@ -237,6 +208,8 @@ const Input = ({
     original: string
     markup: string
     applied: boolean
+    origin: Origin
+    done: string
   } | null>(null)
   if (
     fix &&
@@ -247,6 +220,11 @@ const Input = ({
   )
     setFix(null)
   const pending = fix && !fix.applied ? fix : null
+  const repaired = pending?.markup
+  const newDimensions = useMemo(
+    () => (repaired ? inspectSvg(repaired)?.dimensions : undefined),
+    [repaired],
+  )
   const displayed = pending?.markup ?? comparison?.markup ?? value
   const {background, setBackground, carryBackground, failed} = useSvgBackground(
     backgroundClient,
@@ -259,7 +237,7 @@ const Input = ({
     background,
     options.playback,
   )
-  const {warning, sample} = visibility
+  const problem = visibility.problem ? repairs[visibility.problem] : null
   const animation = useMemo(
     () => (options.playback && displayed ? preparePlayback(displayed) : null),
     [options.playback, displayed],
@@ -293,27 +271,41 @@ const Input = ({
       options.playback && displayed && brokenStill === displayed ? unstyledMarkup(displayed) : null,
     [options.playback, displayed, brokenStill],
   )
+  const [brokenSample, setBrokenSample] = useState<string>()
+  const sampleBlocked = Boolean(displayed) && brokenSample === displayed
+  const playable = animation?.kind === 'playable'
   const playbackMessage =
-    animation?.kind === 'static'
-      ? 'No animation found in this SVG.'
-      : animation?.kind === 'unsupported'
-        ? "This animation can't play here. It may need a script, a click or a hover."
-        : reducedMotion
-          ? 'Playback is off because your system asks for reduced motion.'
-          : playback?.blocked
-            ? 'Playback was blocked. The still preview is shown.'
+    animation?.kind === 'unsupported'
+      ? 'This animation can’t play here. It may wait for a click or for the pointer.'
+      : playable && reducedMotion
+        ? 'The animation is off because your computer is set to reduce motion.'
+        : playback?.blocked
+          ? sampleBlocked
+            ? 'This Studio blocks the animation and the small sizes. You see the still picture.'
+            : 'This Studio blocks the animation. You see the still picture.'
+          : sampleBlocked
+            ? 'This Studio blocks the small sizes.'
             : null
-  const surface = {...visibility.attributes, 'data-background': background, 'ref': visibility.host}
   useEffect(() => {
     if (focused) inputRef.current?.focus()
   }, [focused])
 
+  // Answering a question removes the button that was pressed. The focus goes back to the tool the
+  // question came from, or to the menu that holds it.
   useEffect(() => {
-    if (editing || !returnFocus.current) return
-    const button = returnFocus.current === 'edit' ? visualButton : codeButton
+    const origin = returnFocus.current
+    // The field is not back yet in the first pass after the edit panel closes.
+    if (editing || !origin || !container) return
     returnFocus.current = null
-    button.current?.focus()
-  }, [editing])
+    const control = container.querySelector<HTMLElement>(
+      origin === 'background'
+        ? 'button[aria-pressed=true]'
+        : origin === 'file' && room !== 'slim'
+          ? 'input[type=file]'
+          : `:not([data-off]) > * > [data-tool=${origin}]`,
+    )
+    ;(control ?? moreButton.current ?? inputRef.current)?.focus()
+  })
 
   function closeEditor() {
     returnFocus.current = editing?.mode ?? null
@@ -328,11 +320,7 @@ const Input = ({
     setComparison(null)
     setFix(null)
     if (!inspectSvg(markup)) {
-      setError({
-        id,
-        value,
-        message: 'Choose a valid SVG file or paste complete SVG markup starting with <svg>.',
-      })
+      setError({id, value, message: invalid})
       return
     }
     setError(null)
@@ -381,12 +369,119 @@ const Input = ({
     setEditing({mode, id, original: value})
   }
 
+  async function optimize() {
+    if (!value || !metadata) return
+    const request = ++revision.current
+    setError(null)
+    const original = {id, original: value, markup: value, bytes: metadata.bytes}
+    try {
+      const markup = await optimizeSvg(value)
+      if (request !== revision.current) return
+      const result = inspectSvg(markup)
+      if (inputRef.current)
+        setComparison(
+          result && result.bytes < metadata.bytes
+            ? {...original, markup, bytes: result.bytes}
+            : original,
+        )
+    } catch {
+      if (request === revision.current && inputRef.current)
+        setError({id, value, message: 'Could not make this SVG smaller. Try again.'})
+    }
+  }
+
+  function previewRepair(origin: Origin, done: string) {
+    if (!value || !visibility.repair) return
+    revision.current++
+    returnFocus.current = origin
+    setError(null)
+    setFix({id, original: value, markup: visibility.repair, applied: false, origin, done})
+  }
+
+  function applyRepair(repair: NonNullable<typeof fix>) {
+    revision.current++
+    returnFocus.current = repair.origin
+    applyMarkup(repair.markup, 'edit')
+    setFix({...repair, applied: true})
+  }
+
+  function runTool(tool: Tool['key']) {
+    if (tool === 'edit' || tool === 'editCode') startEditing(tool)
+    else if (tool === 'optimize') void optimize()
+    else if (tool === 'trim') previewRepair('trim', repairs.tiny.done)
+    else if (value && textColor)
+      applyRepair({
+        id,
+        original: value,
+        markup: textColor,
+        applied: true,
+        origin: 'textColor',
+        done: recolored,
+      })
+  }
+
+  const answering = pending || comparison ? 'Choose below first' : undefined
+  const refused = 'Not possible in this file'
+  const tools: Tool[] = []
+  if (metadata && value && !readOnly) {
+    if (options.edit)
+      tools.push({
+        key: 'edit',
+        label: 'Edit title and colors',
+        short: 'Edit',
+        hint: 'Title and colors',
+        reason: answering ?? (canEditVisually ? undefined : refused),
+      })
+    if (options.editCode) tools.push({key: 'editCode', label: 'Edit code', reason: answering})
+    // After use the tool stays, switched off, so that no other tool moves under the pointer.
+    const matched = fix?.applied && fix.origin === 'textColor' && fix.markup === value
+    if (textColor || matched)
+      tools.push({
+        key: 'textColor',
+        label: 'Match text color',
+        reason: answering ?? (matched ? 'It takes the text color now' : undefined),
+      })
+    const nothingToTrim =
+      visibility.problem === 'fixedSize'
+        ? 'Make it resize first'
+        : visibility.filled
+          ? 'No empty space to cut'
+          : refused
+    tools.push({
+      key: 'trim',
+      label: repairs.tiny.action,
+      short: 'Trim',
+      hint: 'Cut the empty space around the drawing',
+      reason: answering ?? (visibility.repair ? undefined : nothingToTrim),
+    })
+    if (options.optimize)
+      tools.push({key: 'optimize', label: 'Reduce file size', reason: answering})
+  }
+
+  const facts = metadata && [
+    formatSize(metadata.bytes),
+    metadata.dimensions && unbroken(metadata.dimensions),
+    animation?.kind === 'static' && 'no\u00a0animation',
+  ]
+  const shared = Boolean(backgroundClient) && !readOnly
+
   return (
     <Container
-      onDragOver={(event) => event.preventDefault()}
+      ref={setContainer}
+      onDragOver={(event) => {
+        event.preventDefault()
+        if (!readOnly) setDragging(true)
+      }}
+      onDragLeave={(event) => {
+        if (!(
+          event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)
+        ))
+          setDragging(false)
+      }}
       onDrop={(event) => {
         event.preventDefault()
         event.stopPropagation()
+        setDragging(false)
         void upload(event.dataTransfer.files[0])
       }}
       onPaste={(event) => {
@@ -397,287 +492,197 @@ const Input = ({
         applyMarkup(event.clipboardData.getData('text/plain'), 'replacement')
       }}
     >
-      {value && (
-        <>
-          {animationImage ? (
-            <Preview {...surface}>
-              <img
-                key="playing"
-                alt="SVG animation"
-                src={animationImage}
-                onError={() => setPlayback(playing && {...playing, blocked: true})}
-              />
-            </Preview>
-          ) : unstyled !== null ? (
-            <Preview {...surface} dangerouslySetInnerHTML={{__html: unstyled}} />
-          ) : visibility.image ? (
-            <Preview {...surface}>
-              <img
-                key="still"
-                alt="SVG preview"
-                src={visibility.image}
-                onError={options.playback ? () => setBrokenStill(displayed) : undefined}
-              />
-            </Preview>
-          ) : (
-            <Preview {...surface} dangerouslySetInnerHTML={{__html: visibility.markup}} />
-          )}
-          {animation?.kind === 'playable' && (
-            <Controls>
-              <button
-                type="button"
-                disabled={reducedMotion}
-                onClick={() =>
+      <SvgToolbar
+        room={room}
+        hasValue={Boolean(value)}
+        readOnly={Boolean(readOnly)}
+        play={
+          playable && !reducedMotion
+            ? {
+                playing: Boolean(playing),
+                toggle: () =>
                   setPlayback(
                     playing ? null : {id, markup: displayed, play: ++plays.current, blocked: false},
-                  )
-                }
-              >
-                {playing ? 'Stop animation' : 'Play animation'}
-              </button>
-            </Controls>
-          )}
-          {animation && playbackMessage && (
-            <p>
-              <output>{playbackMessage}</output>
-            </p>
-          )}
-          {sample && (
-            <Samples
-              as="fieldset"
-              data-contrast={visibility?.contrast}
-              data-sample-background={background}
-              aria-label="Actual sizes"
-            >
-              {[16, 24, 32].map((size) => (
-                <span key={size}>
-                  <img alt="" data-svg-size={size} width={size} height={size} src={sample} />
-                  {size} px
-                </span>
-              ))}
-            </Samples>
-          )}
-          <Controls
-            as="fieldset"
-            style={{border: 0, margin: 0, minWidth: 0}}
-            aria-label="Preview background"
-          >
-            {backgrounds.map((choice) => (
-              <button
-                key={choice}
-                type="button"
-                aria-pressed={background === choice}
-                onClick={() => setBackground(choice)}
-              >
-                {choice}
-              </button>
-            ))}
-          </Controls>
-          {backgroundClient && !readOnly && !failed && <p>Shared for this SVG.</p>}
-          {failed && <output>Could not share this background. It applies only here.</output>}
-          {!comparison && warning && <p>{warning}</p>}
-          {!comparison &&
-            !readOnly &&
-            metadata &&
-            (pending ? (
-              <Controls>
-                <span>Preview of the fix. Check the actual sizes before applying.</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    revision.current++
-                    applyMarkup(pending.markup, 'edit')
-                    setFix({...pending, applied: true})
-                  }}
-                >
-                  Apply fix
-                </button>
-                <button type="button" onClick={() => setFix(null)}>
-                  Cancel fix
-                </button>
-              </Controls>
-            ) : fix?.applied && fix.markup === value ? (
-              <Controls>
-                <button
-                  type="button"
-                  onClick={() => {
-                    revision.current++
-                    applyMarkup(fix.original, 'edit')
-                  }}
-                >
-                  Restore original
-                </button>
-              </Controls>
-            ) : (
-              visibility?.repair && (
-                <Controls>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (visibility.repair) {
-                        revision.current++
-                        setError(null)
-                        setFix({id, original: value, markup: visibility.repair, applied: false})
-                      }
-                    }}
-                  >
-                    {visibility.action}
-                  </button>
-                </Controls>
-              )
-            ))}
-          {metadata &&
-            !pending &&
-            !readOnly &&
-            (options?.optimize === true || textColor || options.edit || options.editCode) && (
-              <Controls>
-                {comparison ? (
-                  <>
-                    <output>
-                      {comparison.bytes < metadata.bytes
-                        ? formatComparison(metadata.bytes, comparison.bytes)
-                        : 'No smaller version available.'}
-                    </output>
-                    {comparison.bytes < metadata.bytes && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          revision.current++
-                          applyMarkup(comparison.markup, 'edit')
-                        }}
-                      >
-                        Use smaller version
-                      </button>
-                    )}
-                    <button type="button" onClick={() => setComparison(null)}>
-                      Keep original
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    {options.edit && !canEditVisually && (
-                      <span>
-                        Visual editing requires a valid static SVG without styles or links.{' '}
-                        {options.editCode
-                          ? 'Replace the file or choose Edit code.'
-                          : 'Replace the file to edit it.'}
-                      </span>
-                    )}
-                    {canEditVisually && (
-                      <button ref={visualButton} type="button" onClick={() => startEditing('edit')}>
-                        Edit SVG
-                      </button>
-                    )}
-                    {options.editCode && (
-                      <button
-                        ref={codeButton}
-                        type="button"
-                        onClick={() => startEditing('editCode')}
-                      >
-                        Edit code
-                      </button>
-                    )}
-                    {options?.optimize === true && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const request = ++revision.current
-                          setError(null)
-                          const original = {
-                            id,
-                            original: value,
-                            markup: value,
-                            bytes: metadata.bytes,
-                          }
-                          try {
-                            const markup = await optimizeSvg(value)
-                            if (request !== revision.current) return
-                            const result = inspectSvg(markup)
-                            if (inputRef.current)
-                              setComparison(
-                                result && result.bytes < metadata.bytes
-                                  ? {...original, markup, bytes: result.bytes}
-                                  : original,
-                              )
-                          } catch {
-                            if (request === revision.current && inputRef.current)
-                              setError({
-                                id,
-                                value,
-                                message: 'Could not optimize this SVG. Try again.',
-                              })
-                          }
-                        }}
-                      >
-                        Optimize SVG
-                      </button>
-                    )}
-                    {textColor && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          revision.current++
-                          applyMarkup(textColor, 'edit')
-                        }}
-                      >
-                        Use text color
-                      </button>
-                    )}
-                  </>
-                )}
-              </Controls>
-            )}
-        </>
-      )}
-      <Controls>
-        <input
-          accept=".svg"
-          disabled={readOnly}
-          id={id}
-          ref={inputRef}
-          type="file"
-          aria-describedby={readOnly ? undefined : id + '-hint'}
-          onChange={(event) => {
+                  ),
+              }
+            : null
+        }
+        background={{choice: background, shared, choose: setBackground}}
+        tools={tools}
+        use={runTool}
+        remove={() => {
+          if (!confirm('Are you sure you want to remove the SVG?')) return
+          revision.current++
+          returnFocus.current = 'file'
+          setError(null)
+          onChange(unset())
+        }}
+        fileInput={{
+          id,
+          ref: inputRef,
+          onChange: (event) => {
             void upload(event.currentTarget.files?.[0])
             event.currentTarget.value = ''
-          }}
-          name="inline-svg"
-        />
-        <label htmlFor={id}>{value ? 'Replace SVG' : 'Upload SVG'}</label>
-        {metadata && (
-          <span>
-            {[
-              comparison && comparison.bytes < metadata.bytes ? null : formatSize(metadata.bytes),
-              metadata.dimensions,
-            ]
-              .filter(Boolean)
-              .join(', ')}
-          </span>
-        )}
-        {value && (
-          <button
+          },
+        }}
+        moreButton={moreButton}
+      />
+      {value && (
+        <SvgPicture
+          room={room}
+          host={visibility.host}
+          surface={{...visibility.attributes, 'data-background': background}}
+          markup={unstyled ?? visibility.markup}
+          sample={sampleBlocked ? null : visibility.sample}
+          onSampleError={() => setBrokenSample(displayed)}
+        >
+          {animationImage ? (
+            <img
+              key="playing"
+              alt="SVG animation"
+              src={animationImage}
+              onError={() => setPlayback(playing && {...playing, blocked: true})}
+            />
+          ) : unstyled === null && visibility.image ? (
+            <img
+              key="still"
+              alt="SVG preview"
+              src={visibility.image}
+              onError={options.playback ? () => setBrokenStill(displayed) : undefined}
+            />
+          ) : null}
+        </SvgPicture>
+      )}
+      {error && <Message tone="critical" text={error.message} />}
+      {pending && (
+        <Message
+          tone="primary"
+          text={
+            'This is how it looks after the change, in the small boxes too.' +
+            (metadata?.dimensions && newDimensions && newDimensions !== metadata.dimensions
+              ? ` ${unbroken(metadata.dimensions)} becomes ${unbroken(newDimensions)}.`
+              : '')
+          }
+        >
+          <Button type="button" data-look="solid" onClick={() => applyRepair(pending)}>
+            Apply
+          </Button>
+          <Button
             type="button"
-            disabled={readOnly}
+            data-look="outline"
             onClick={() => {
-              if (!readOnly && confirm('Are you sure you want to remove the SVG?')) {
-                revision.current++
-                setError(null)
-                onChange(unset())
-              }
+              returnFocus.current = pending.origin
+              setFix(null)
             }}
           >
-            Remove SVG
-          </button>
-        )}
-      </Controls>
-      {!readOnly && <p id={id + '-hint'}>Drop an SVG file here or paste SVG markup.</p>}
-      {error && <p role="alert">{error.message}</p>}
-      {metadata && metadata.bytes > warningThreshold && (
-        <p>
-          Consider optimizing this SVG because each query that includes this field returns the full
-          markup.
-        </p>
+            Cancel
+          </Button>
+        </Message>
       )}
+      {fix?.applied && fix.markup === value && !comparison && (
+        <Message text={fix.done}>
+          <Button
+            type="button"
+            data-look="outline"
+            onClick={() => {
+              revision.current++
+              returnFocus.current = fix.origin
+              applyMarkup(fix.original, 'edit')
+            }}
+          >
+            Restore original
+          </Button>
+        </Message>
+      )}
+      {comparison && metadata && (
+        <Message
+          tone={comparison.bytes < metadata.bytes ? 'primary' : undefined}
+          text={
+            comparison.bytes < metadata.bytes
+              ? `${formatComparison(metadata.bytes, comparison.bytes)}. It looks the same.`
+              : 'This file is as small as it gets.'
+          }
+        >
+          {comparison.bytes < metadata.bytes && (
+            <Button
+              type="button"
+              data-look="solid"
+              onClick={() => {
+                revision.current++
+                returnFocus.current = 'optimize'
+                applyMarkup(comparison.markup, 'edit')
+              }}
+            >
+              Apply
+            </Button>
+          )}
+          <Button
+            type="button"
+            data-look="outline"
+            onClick={() => {
+              returnFocus.current = 'optimize'
+              setComparison(null)
+            }}
+          >
+            {comparison.bytes < metadata.bytes ? 'Cancel' : 'OK'}
+          </Button>
+        </Message>
+      )}
+      {failed && (
+        <Message tone="caution" text={`${background} background not saved. Only you see it.`}>
+          <Button
+            type="button"
+            data-look="outline"
+            onClick={() => {
+              returnFocus.current = 'background'
+              setBackground(background)
+            }}
+          >
+            Try again
+          </Button>
+        </Message>
+      )}
+      {problem && !pending && !comparison && (
+        <Message tone="caution" text={problem.warning}>
+          {visibility.repair && !readOnly && (
+            <Button
+              type="button"
+              data-look="outline"
+              onClick={() =>
+                previewRepair(visibility.problem === 'tiny' ? 'trim' : 'file', problem.done)
+              }
+            >
+              {problem.action}
+            </Button>
+          )}
+        </Message>
+      )}
+      {metadata && metadata.bytes > warningThreshold && !pending && !comparison && (
+        <Message tone="caution" text="This file is large and can slow down your site.">
+          {options.optimize && !readOnly && (
+            <Button
+              type="button"
+              data-look="outline"
+              onClick={() => {
+                returnFocus.current = 'optimize'
+                void optimize()
+              }}
+            >
+              Reduce file size
+            </Button>
+          )}
+        </Message>
+      )}
+      {facts && (
+        <Facts>
+          <span>{facts.filter(Boolean).join(', ')}</span>
+          {playbackMessage && <output>{playbackMessage}</output>}
+          {shared && !failed && background !== 'Auto' && (
+            <output>{background} background saved for everyone</output>
+          )}
+        </Facts>
+      )}
+      {dragging && <Drop>{value ? 'Drop to replace' : 'Drop to upload'}</Drop>}
     </Container>
   )
 }

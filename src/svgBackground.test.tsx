@@ -34,7 +34,7 @@ function field(readOnly = false) {
   return {...render(<InlineSvgInput {...props} />), onChange}
 }
 function select(label: string) {
-  fireEvent.click(screen.getByText(label))
+  fireEvent.click(screen.getByRole('button', {name: label}))
 }
 it('shares only a digest and choice and removes the preference on Auto', async () => {
   const first = field()
@@ -91,7 +91,7 @@ it('keeps the selection local when sharing fails', async () => {
   client.createOrReplace.mockRejectedValue(new Error('denied'))
   field()
   select('Dark')
-  await screen.findByText(/only here/i)
+  await screen.findByText('Dark background not saved. Only you see it.')
   expect(screen.getByRole('button', {name: 'Dark', pressed: true})).toBeTruthy()
 })
 it('waits for a save from a previously mounted field', async () => {
@@ -117,13 +117,13 @@ it('does not erase a choice while loading Studio defaults', async () => {
 })
 
 it.each([
-  'Optimize SVG',
+  'Reduce file size',
   'Edit code',
   'Color 1',
   'Title',
   'Trim empty space',
-  'Add viewBox',
-  'Use text color',
+  'Make it resize',
+  'Match text color',
 ])('copies Dark only to the result of %s', async (action) => {
   vi.stubGlobal('crypto', webcrypto)
   const original =
@@ -135,7 +135,7 @@ it.each([
     schemaType: {options: {edit: true, editCode: true, optimize: true, currentColor: true}},
     renderDefault: vi.fn(),
   } as unknown as StringInputProps
-  if (action === 'Trim empty space' || action === 'Add viewBox') {
+  if (action === 'Trim empty space' || action === 'Make it resize') {
     const visibility = await import('./svgVisibility')
     const useVisibility = visibility.useSvgVisibility
     vi.spyOn(visibility, 'useSvgVisibility').mockImplementation((...args) => {
@@ -143,22 +143,22 @@ it.each([
       if (!('image' in result) || !result.sample) return result
       return {
         ...result,
-        action,
+        problem: action === 'Make it resize' ? ('fixedSize' as const) : ('tiny' as const),
         repair: original.replace('20 20', '15 15'),
       }
     })
   }
   const view = render(<InlineSvgInput {...props} />)
   select('Dark')
-  if (action === 'Optimize SVG') {
+  if (action === 'Reduce file size') {
     select(action)
-    fireEvent.click(await screen.findByText('Use smaller version'))
-  } else if (action === 'Use text color') select(action)
-  else if (action === 'Trim empty space' || action === 'Add viewBox') {
-    select(action)
-    select('Apply fix')
+    fireEvent.click(await screen.findByText('Apply'))
+  } else if (action === 'Match text color') select(action)
+  else if (action === 'Trim empty space' || action === 'Make it resize') {
+    fireEvent.click(screen.getByText(action))
+    select('Apply')
   } else {
-    select(action === 'Edit code' ? action : 'Edit SVG')
+    select(action === 'Edit code' ? action : 'Edit title and colors')
     fireEvent.change(screen.getByLabelText(action === 'Edit code' ? 'SVG code' : action), {
       target: {value: action === 'Edit code' ? value : action === 'Title' ? 'Sun' : '#abcdef'},
     })
@@ -168,7 +168,7 @@ it.each([
   const next = onChange.mock.calls[0][0].value
   expect(next).not.toBe(original)
   view.rerender(<InlineSvgInput {...props} value={next} />)
-  expect(screen.getByText('Dark').getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('button', {name: 'Dark', pressed: true})).toBeTruthy()
   await waitFor(() =>
     expect(client.createOrReplace).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -223,7 +223,7 @@ it('preserves the inherited choice locally if writing over an existing preferenc
   })
   select('Apply')
   view.rerender(<InlineSvgInput {...props} value={onChange.mock.calls[0][0].value} />)
-  await screen.findByText(/Could not share/)
+  await screen.findByText(/background not saved/)
   expect(client.getDocument).toHaveBeenCalledOnce()
-  expect(screen.getByText('Dark').getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('button', {name: 'Dark', pressed: true})).toBeTruthy()
 })

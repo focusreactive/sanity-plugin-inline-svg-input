@@ -13,7 +13,7 @@ test.describe('inline SVG input in the harness', () => {
     await expect(input).toBeEnabled()
     await page.keyboard.press('Tab')
     await expect(input).toBeFocused()
-    await expect(field.getByText('Upload SVG')).toHaveCSS('outline-style', 'solid')
+    await expect(field.getByText('Upload', {exact: true})).toHaveCSS('outline-style', 'solid')
     const chooser = page.waitForEvent('filechooser')
     await page.keyboard.press('Enter')
     await (await chooser).setFiles(fixturePath('logo.svg'))
@@ -83,13 +83,13 @@ test.describe('inline SVG input in the harness', () => {
       transfer.items.add(new File([text], 'drawing.svg', {type: 'image/svg+xml'}))
       return transfer
     }, markup)
-    const preview = field.locator('svg')
+    const preview = field.locator('[data-background] svg')
     await preview.dispatchEvent('dragover', {dataTransfer})
     await preview.dispatchEvent('drop', {dataTransfer})
     await dataTransfer.dispose()
     await expect(page.getByTestId('stored-value')).toHaveJSProperty('textContent', markup)
     await expect(field.getByRole('alert')).toHaveCount(0)
-    await expect(field.getByText(/32 × 16/)).toBeVisible()
+    await expect(field.getByText(/32\s×\s16/)).toBeVisible()
   })
 
   test('the query size warning starts one UTF-8 byte above 100 KiB', async ({page}) => {
@@ -102,7 +102,7 @@ test.describe('inline SVG input in the harness', () => {
         .setInputFiles({name: 'large.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(markup)})
       await expect(field.getByText('102.4 KB, 24 × 12')).toBeVisible()
     }
-    const warning = field.getByText(/each query/)
+    const warning = field.getByText(/slow down your site/)
     await upload(limit)
     await expect(warning).toHaveCount(0)
     await upload(limit.replace('>a<', '>é<'))
@@ -112,7 +112,7 @@ test.describe('inline SVG input in the harness', () => {
   test('uploading a file stores its text and previews it', async ({page}) => {
     await page.goto('/')
     const field = page.getByTestId('field')
-    await expect(field.getByText('Upload SVG')).toBeVisible()
+    await expect(field.getByText('Upload', {exact: true})).toBeVisible()
 
     await field.locator('input[type="file"]').setInputFiles(fixturePath('logo.svg'))
 
@@ -134,7 +134,7 @@ test.describe('inline SVG input in the harness', () => {
     page.once('dialog', (dialog) => void dialog.accept())
     await field.getByRole('button', {name: 'Remove SVG'}).click()
     await expect(page.getByTestId('stored-value')).toHaveText('(unset)')
-    await expect(field.getByText('Upload SVG')).toBeVisible()
+    await expect(field.getByText('Upload', {exact: true})).toBeVisible()
   })
 
   test('a hostile SVG runs no script in the Studio, but is stored as uploaded', async ({page}) => {
@@ -165,18 +165,18 @@ test.describe('inline SVG input in the harness', () => {
 
   for (const width of [1440, 640, 520, 420]) {
     for (const value of ['logo', 'wordmark']) {
-      test(`the remove button does not cover the ${value} at ${width} wide`, async ({page}) => {
+      test(`the bar does not cover the ${value} at ${width} wide`, async ({page}) => {
         await page.setViewportSize({width, height: 1000})
         await page.goto(`/?value=${value}`)
         const field = page.getByTestId('field')
-        const button = await field.getByRole('button', {name: 'Remove SVG'}).boundingBox()
-        const image = await field.locator('svg').boundingBox()
-        if (!button || !image) throw new Error('Expected both the button and the image on screen')
+        const bar = await field.getByRole('group', {name: 'SVG tools'}).boundingBox()
+        const image = await field.locator('[data-background] svg').boundingBox()
+        if (!bar || !image) throw new Error('Expected both the bar and the image on screen')
 
         expect(image.height).toBeGreaterThan(50)
-        expect(button.y).toBeGreaterThanOrEqual(image.y + image.height)
-        expect(button.x).toBeGreaterThanOrEqual(0)
-        expect(button.x + button.width).toBeLessThanOrEqual(width)
+        expect(bar.y + bar.height).toBeLessThanOrEqual(image.y)
+        expect(bar.x).toBeGreaterThanOrEqual(0)
+        expect(bar.x + bar.width).toBeLessThanOrEqual(width)
       })
     }
   }

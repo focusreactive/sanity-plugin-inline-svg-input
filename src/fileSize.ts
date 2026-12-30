@@ -14,5 +14,5 @@ export function formatComparison(original: number, optimized: number) {
   const saved = original - optimized
   const percentage = formatAmount((saved * 100) / original)
   const savings = percentage === '100' && optimized > 0 ? '>99.9' : percentage
-  return `${formatSize(optimized)} optimized, ${savings}% smaller (${formatSize(saved)} saved)`
+  return `${formatSize(optimized)} instead of ${formatSize(original)}, ${savings}% smaller (${formatSize(saved)} less)`
 }

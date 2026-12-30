@@ -4,6 +4,7 @@ import {join} from 'node:path'
 import {expect, test, type Locator, type Page} from '@playwright/test'
 
 import {fixture} from '../test/fixture'
+import {mount} from './field'
 
 const shotsDirectory = process.env.SHOTS_DIR ?? join(process.cwd(), 'e2e/screenshots')
 mkdirSync(shotsDirectory, {recursive: true})
@@ -21,27 +22,13 @@ const spinners = {
     `<path ${arc}><animateTransform attributeName="transform" type="rotate" from="0 50 50" to="360 50 50" dur="1.3s" repeatCount="indefinite"/></path></svg>`,
 }
 
-const blocked = 'Playback was blocked. The still preview is shown.'
-const reduced = 'Playback is off because your system asks for reduced motion.'
-
-async function mount(page: Page, value: string) {
-  await page.evaluate(
-    async ({url, markup}) => {
-      const {mountPlayback} = await import(url)
-      mountPlayback(markup)
-    },
-    {url: '/@fs/' + process.cwd() + '/e2e/mountPlayback.tsx', markup: value},
-  )
-  // Each mount lands directly after the harness field, so the newest one comes first.
-  const field = page.getByTestId('playback').first()
-  await expect(field.locator('[data-background]')).toHaveAttribute('data-svg-measured', 'true')
-  return field
-}
+const blocked = 'This Studio blocks the animation and the small sizes. You see the still picture.'
+const reduced = 'The animation is off because your computer is set to reduce motion.'
 
 async function openField(page: Page, value: string, query = '') {
   await page.goto('/' + query)
   await expect(page.getByTestId('field')).toBeVisible()
-  return mount(page, value)
+  return mount(page, {value})
 }
 
 async function decodeImages(field: Locator) {
@@ -89,7 +76,7 @@ for (const [kind, spinner] of Object.entries(spinners)) {
     await decodeImages(field)
     await expectStill(preview)
     await expect(field.getByTestId('patch-count')).toHaveText('0')
-    await expect(field.getByTestId('playback-stored')).toHaveJSProperty('textContent', spinner)
+    await expect(field.getByTestId('mounted-value')).toHaveJSProperty('textContent', spinner)
   })
 
   test(`keeps a ${kind} spinner visible when images are blocked`, async ({page}) => {
@@ -101,12 +88,14 @@ for (const [kind, spinner] of Object.entries(spinners)) {
       policy.content = "img-src 'none'"
       document.head.append(policy)
     })
-    const field = await mount(page, spinner)
+    const field = await mount(page, {value: spinner})
     const drawing = field.locator('[data-background] svg path')
     await expect(drawing).toBeVisible()
     await field.getByRole('button', {name: 'Play animation'}).click()
     await expect(field.getByText(blocked)).toBeVisible()
     await expect(drawing).toBeVisible()
+    // A blocked size would show as a broken picture.
+    await expect(field.locator('img')).toHaveCount(0)
   })
 }
 
@@ -114,14 +103,14 @@ test('reduced motion stops playback and keeps it off after a reload', async ({pa
   let field = await openField(page, spinners.CSS)
   await field.getByRole('button', {name: 'Play animation'}).click()
   await page.emulateMedia({reducedMotion: 'reduce'})
-  await expect(field.getByRole('button', {name: 'Play animation'})).toBeDisabled()
+  await expect(field.getByRole('button', {name: /animation/})).toHaveCount(0)
   await expect(field.getByText(reduced)).toBeVisible()
   await decodeImages(field)
   await expectStill(field.locator('[data-background]'))
   await page.reload()
   await expect(page.getByTestId('field')).toBeVisible()
-  field = await mount(page, spinners.CSS)
-  await expect(field.getByRole('button', {name: 'Play animation'})).toBeDisabled()
+  field = await mount(page, {value: spinners.CSS})
+  await expect(field.getByRole('button', {name: /animation/})).toHaveCount(0)
   await decodeImages(field)
   await expectStill(field.locator('[data-background]'))
 })
@@ -135,7 +124,7 @@ test('replacing a playing spinner with a static logo removes playback', async ({
     mimeType: 'image/svg+xml',
     buffer: Buffer.from(fixture('logo.svg')),
   })
-  await expect(field.getByText('No animation found in this SVG.')).toBeVisible()
+  await expect(field.getByText(/no\sanimation$/)).toBeVisible()
   await expect(field.getByAltText('SVG animation')).toHaveCount(0)
   await expect(field.getByRole('button', {name: /animation/})).toHaveCount(0)
   await expect(field.locator('[data-background] svg circle')).toBeVisible()
@@ -169,12 +158,12 @@ test('a hostile drawing runs no script, loads nothing and leaves Studio styles a
       }),
     )
   const before = await styles()
-  const field = await mount(page, hostile)
+  const field = await mount(page, {value: hostile})
   await field.getByRole('button', {name: 'Play animation'}).click()
   await expect(field.getByAltText('SVG animation')).toBeVisible()
   await decodeImages(field)
   await page.waitForTimeout(350)
-  await mount(page, fixture('unsafe/external.svg'))
+  await mount(page, {value: fixture('unsafe/external.svg')})
   await page.waitForTimeout(350)
   expect(await page.evaluate(() => '__pwned' in window)).toBe(false)
   expect(requests).toEqual([])

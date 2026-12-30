@@ -16,9 +16,12 @@ afterEach(() => {
 // jsdom cannot rasterize SVGs. Browser tests exercise real paint and CSS.
 let pigment = 34
 let tiny = false
+// The painted part of the canvas, as shares of its width and height.
+let painted: {left: number; top: number; right: number; bottom: number} | undefined
 beforeEach(() => {
   pigment = 34
   tiny = false
+  painted = undefined
   Object.defineProperty(HTMLImageElement.prototype, 'decode', {
     configurable: true,
     value: async () => {},
@@ -31,9 +34,10 @@ beforeEach(() => {
       drawImage: vi.fn(),
       getImageData() {
         const data = new Uint8ClampedArray(width * width * 4)
-        const inset = tiny ? width * 0.48 : 0
-        for (let y = inset; y < width - inset; y++)
-          for (let x = inset; x < width - inset; x++)
+        const inset = tiny ? 0.48 : 0
+        const area = painted ?? {left: inset, top: inset, right: 1 - inset, bottom: 1 - inset}
+        for (let y = Math.round(area.top * width); y < Math.round(area.bottom * width); y++)
+          for (let x = Math.round(area.left * width); x < Math.round(area.right * width); x++)
             data.set([pigment, pigment, pigment, 255], 4 * (y * width + x))
         return {data}
       },
@@ -83,7 +87,7 @@ it.each([white, letters, small, fixed, empty, thin])(
     )
     await vi.waitFor(() => expect(thumbnail?.getAttribute('data-svg-measured')).toBe('true'))
     expect(thumbnail?.querySelector('svg')?.getAttribute('viewBox')).toBe(
-      container.querySelector('svg')?.getAttribute('viewBox'),
+      container.querySelector('[data-background] svg')?.getAttribute('viewBox'),
     )
     if (value === thin)
       expect(
@@ -98,15 +102,16 @@ it.each([white, letters, small, fixed, empty, thin])(
 )
 
 it.each([
-  [fixed, 'Add viewBox', '0 0 16 16'],
+  [fixed, 'Make it resize', '0 0 16 16'],
   [empty, 'Trim empty space', '476 476 48 48'],
 ] as const)('previews, cancels and restores %s', async (value, action, box) => {
   tiny = value === empty
   const {container, changed} = field(value)
   await screen.findByText(action)
-  expect(container.querySelector('svg')?.getAttribute('viewBox')).toBe(box)
+  expect(container.querySelector('[data-background] svg')?.getAttribute('viewBox')).toBe(box)
   function click(name: string) {
-    fireEvent.click(screen.getByRole('button', {name}))
+    // The warning and the tool in the bar both offer the trim. The warning comes last.
+    fireEvent.click(screen.getAllByRole('button', {name}).at(-1)!)
   }
   function sample() {
     return decodeURIComponent(
@@ -117,12 +122,12 @@ it.each([
   await screen.findByText(action)
   click(action)
   expect(sample()).toContain('viewBox="' + box + '"')
-  click('Cancel fix')
+  click('Cancel')
   expect(sample()).not.toContain('viewBox="' + box + '"')
   await screen.findByText(action)
   click(action)
   expect(changed).not.toHaveBeenCalled()
-  click('Apply fix')
+  click('Apply')
   expect(changed).toHaveBeenCalledWith(expect.stringContaining('viewBox="' + box + '"'))
   click('Restore original')
   expect(changed).toHaveBeenLastCalledWith(value)
@@ -137,13 +142,13 @@ it.each([
   tiny = true
   const {container} = field(value)
   await vi.waitFor(() => expect(container.querySelector('[data-svg-measured=true]')).toBeTruthy())
-  expect(screen.queryByText(/Add viewBox|Trim empty space/)).toBeNull()
+  expect(screen.queryByText(/Make it resize|Trim empty space/)).toBeNull()
 })
 
 it('keeps warnings read-only and leaves ordinary artwork alone', () => {
   const {unmount} = field(fixed, true)
-  expect(screen.getByText(/Without a viewBox/)).toBeTruthy()
-  expect(screen.queryByText('Add viewBox')).toBeNull()
+  expect(screen.getByText(/may not resize/)).toBeTruthy()
+  expect(screen.queryByText('Make it resize')).toBeNull()
   unmount()
   const {container} = field(fixture('logo.svg'))
   expect(container.querySelector('[data-contrast]')).toBeNull()
@@ -160,7 +165,7 @@ it.each([
   expect(container.querySelector('[data-background]')?.getAttribute('data-contrast')).toBe(
     background,
   )
-  fireEvent.click(screen.getByText('Dark'))
+  fireEvent.click(screen.getByRole('button', {name: 'Dark'}))
   expect(container.querySelector('[data-background]')?.getAttribute('data-background')).toBe('Dark')
 })
 
@@ -174,9 +179,9 @@ it.each([{readOnly: true}, {value: small}, {id: 'other'}])(
       onChange: vi.fn(),
     } as unknown as StringInputProps
     const {rerender} = render(<InlineSvgInput {...props} />)
-    fireEvent.click(await screen.findByText('Add viewBox'))
+    fireEvent.click(await screen.findByText('Make it resize'))
     rerender(<InlineSvgInput {...props} {...update} />)
-    expect(screen.queryByText('Apply fix')).toBeNull()
+    expect(screen.queryByText('Apply')).toBeNull()
     expect(props.onChange).not.toHaveBeenCalled()
   },
 )
@@ -196,7 +201,7 @@ it('uses painted bounds for transformed strokes and keeps explicit dimensions', 
     '<svg width="1000" height="1000" viewBox="0 0 1000 1000"><g transform="translate(480 480)"><path stroke="red" d="M0 0L40 40"/></g></svg>',
   )
   fireEvent.click(await screen.findByText('Trim empty space'))
-  fireEvent.click(screen.getByText('Apply fix'))
+  fireEvent.click(screen.getByText('Apply'))
   expect(changed).toHaveBeenCalledWith(
     expect.stringContaining('width="1000" height="1000" viewBox="476 476 48 48"'),
   )
@@ -206,14 +211,16 @@ it('leaves the preview alone when decoding fails', async () => {
   vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValue(new Error('blocked'))
   const {container} = field(empty)
   await vi.waitFor(() => expect(container.querySelector('[data-svg-measured=true]')).toBeTruthy())
-  expect(container.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 1000 1000')
+  expect(container.querySelector('[data-background] svg')?.getAttribute('viewBox')).toBe(
+    '0 0 1000 1000',
+  )
   expect(screen.queryByText('Trim empty space')).toBeNull()
 })
 
 it('copies the selected text color into each standalone sample', () => {
   const {container} = field(fixture('currentcolor-icon.svg'))
   for (const choice of ['Dark', 'Light']) {
-    fireEvent.click(screen.getByText(choice))
+    fireEvent.click(screen.getByRole('button', {name: choice}))
     const color = getComputedStyle(container.querySelector('[data-background]')!).color
     expect(color).toBe(choice === 'Dark' ? 'rgb(255, 255, 255)' : 'rgb(23, 23, 23)')
     for (const sample of container.querySelectorAll('img[data-svg-size]'))
@@ -241,7 +248,7 @@ it('restarts pending measurement on cancelling an edit of the same value', async
   await vi.waitFor(() => expect(decode).toHaveBeenCalledOnce())
   fireEvent.click(screen.getByText('Edit code'))
   fireEvent.click(screen.getByText('Cancel'))
-  expect(await screen.findByText('Add viewBox')).toBeTruthy()
+  expect(await screen.findByText('Make it resize')).toBeTruthy()
 })
 
 it('ignores a late thumbnail result after replacement', async () => {
@@ -293,9 +300,68 @@ it.each([
   )
   for (const preview of [container, list.container]) {
     const image = preview.querySelector('img')?.getAttribute('src')
-    const box = preview.querySelector('svg')?.getAttribute('viewBox')
+    const box = preview
+      .querySelector('[data-background] svg, [data-svg-thumbnail] svg')
+      ?.getAttribute('viewBox')
     if (box) expect(box).toBe('0 0 1000 1000')
     else expect(decodeURIComponent(image ?? '')).toContain('viewBox="0 0 1000 1000"')
   }
   expect(screen.queryByText('Trim empty space')).toBeNull()
+})
+
+const canvas = (attributes: string) =>
+  `<svg ${attributes} viewBox="0 0 200 200"><path fill="#112233" d="M40 84h120v32H40z"/></svg>`
+const trim = () => screen.getByRole('button', {name: /^Trim empty space/})
+const off = 'Trim empty space. No empty space to cut'
+
+it.each([
+  // The margin is a tenth of the drawing, and the outer size takes the new shape.
+  ['width="200" height="200"', {left: 0.2, top: 0.42, right: 0.8, bottom: 0.58}, '28 72 144 56'],
+  // A drawing that touches two edges gets no margin, so nothing is added there.
+  ['', {left: 0, top: 0.35, right: 1, bottom: 0.65}, '0 70 200 60'],
+  // The tightest side sets the margin on every side.
+  ['', {left: 0.02, top: 0.02, right: 0.62, bottom: 0.62}, '0 0 128 128'],
+])('trims the empty space of a drawing that is not tiny %s %o', async (size, area, box) => {
+  painted = area
+  const {container, changed} = field(canvas(size))
+  await vi.waitFor(() => expect(trim().getAttribute('aria-disabled')).toBeNull())
+  // Offered as a tool, without a warning and without touching the preview.
+  expect(screen.queryByText(/empty space\./)).toBeNull()
+  expect(container.querySelector('[data-background] svg')?.getAttribute('viewBox')).toBe(
+    '0 0 200 200',
+  )
+  fireEvent.click(trim())
+  expect(changed).not.toHaveBeenCalled()
+  const [, , width, height] = box.split(' ')
+  const [oldSize, newSize] = size
+    ? ['200 × 200', '200 × 77.78']
+    : ['200 × 200', `${width} × ${height}`]
+  expect(screen.getByText(new RegExp(`${oldSize} becomes ${newSize}\\.$`))).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', {name: 'Apply'}))
+  expect(changed).toHaveBeenCalledWith(expect.stringContaining(`viewBox="${box}"`))
+  if (size)
+    expect(changed).toHaveBeenCalledWith(expect.stringContaining('width="200" height="77.78"'))
+  fireEvent.click(screen.getByRole('button', {name: 'Restore original'}))
+  expect(changed).toHaveBeenLastCalledWith(canvas(size))
+})
+
+it.each([
+  ['a drawing that fills its canvas', {left: 0, top: 0, right: 1, bottom: 1}],
+  ['the usual margin of an icon', {left: 0.08, top: 0.08, right: 0.92, bottom: 0.92}],
+  ['a drawing that reaches across', {left: 0, top: 0.02, right: 1, bottom: 0.98}],
+])('switches Trim off for %s', async (_name, area) => {
+  painted = area
+  const {changed} = field(canvas(''))
+  const tool = await screen.findByRole('button', {name: off})
+  expect(tool.getAttribute('aria-disabled')).toBe('true')
+  fireEvent.click(tool)
+  expect(screen.queryByRole('button', {name: 'Apply'})).toBeNull()
+  expect(changed).not.toHaveBeenCalled()
+})
+
+it('sends a drawing of fixed size to the other repair first', async () => {
+  field(fixed)
+  expect(
+    await screen.findByRole('button', {name: 'Trim empty space. Make it resize first'}),
+  ).toBeTruthy()
 })

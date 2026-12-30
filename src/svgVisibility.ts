@@ -73,15 +73,38 @@ function source(value: string, still: boolean) {
 }
 type Source = ReturnType<typeof source>
 
-function repair(original: string, box: string) {
+function repair(original: string, box: number[]) {
   const root = new DOMParser().parseFromString(original, 'image/svg+xml').documentElement
   if (
     root.tagName !== 'svg' ||
     /<(?:script|foreignObject)\b|\son\w+\s*=|javascript:|<!DOCTYPE/i.test(original)
   )
     return undefined
-  root.setAttribute('viewBox', box)
+  root.setAttribute('viewBox', box.join(' '))
+  // An outer size in the old shape would bring the empty space back. The new shape fits inside it.
+  const width = pixels(root.getAttribute('width'))
+  const height = pixels(root.getAttribute('height'))
+  const scale = Math.min(width / box[2], height / box[3])
+  if (scale > 0) {
+    root.setAttribute('width', String(Math.round(box[2] * scale * 100) / 100))
+    root.setAttribute('height', String(Math.round(box[3] * scale * 100) / 100))
+  }
   return new XMLSerializer().serializeToString(root.ownerDocument)
+}
+
+// Rounds outwards to numbers a person can read, so that nothing painted is cut.
+function roundBox([left, top, width, height]: number[]) {
+  const digits = Math.max(0, 3 - Math.ceil(Math.log10(Math.max(width, height))))
+  const factor = 10 ** digits
+  const down = (value: number) => Math.floor(value * factor + 1e-6) / factor
+  const up = (value: number) => Math.ceil(value * factor - 1e-6) / factor
+  const start = [down(left), down(top)]
+  return [
+    ...start,
+    ...[up(left + width) - start[0], up(top + height) - start[1]].map((value) =>
+      Number(value.toFixed(digits)),
+    ),
+  ]
 }
 
 function theme(host: HTMLElement): Theme {
@@ -108,10 +131,10 @@ function theme(host: HTMLElement): Theme {
   return {background, color: getComputedStyle(host.parentElement ?? host).color}
 }
 
-function drawing(input: Source, color: string, box?: string) {
+function drawing(input: Source, color: string, box?: number[]) {
   const root = input.documentRoot.ownerDocument.importNode(input.documentRoot, true)
   if (color && !root.hasAttribute('color')) root.setAttribute('color', color)
-  if (box) root.setAttribute('viewBox', box)
+  if (box) root.setAttribute('viewBox', box.join(' '))
   return root
 }
 
@@ -212,20 +235,33 @@ async function measure(input: Source, appearance: Theme, thumbnail: boolean) {
   }
   const paintedWidth = ((maximumX + 1 - minimumX) * width) / columns
   const paintedHeight = ((maximumY + 1 - minimumY) * height) / rows
-  const margin = Math.max(paintedWidth, paintedHeight) / 10
   const tiny = paintedWidth <= width / 5 && paintedHeight <= height / 5
-  const trim = tiny && !dependsOnViewport(input.documentRoot)
-  const box = input.missing
-    ? input.dimensions.join(' ')
-    : trim
-      ? [
-          left + (minimumX * width) / columns - margin,
-          top + (minimumY * height) / rows - margin,
-          paintedWidth + 2 * margin,
-          paintedHeight + 2 * margin,
-        ].join(' ')
-      : undefined
-  return {contrast, tiny, box, repair: box && !thumbnail ? repair(input.value, box) : undefined}
+  if (input.missing) {
+    const box = input.dimensions
+    return {contrast, tiny, box, repair: thumbnail ? undefined : repair(input.value, box)}
+  }
+  // The margin is the one the drawing already has on its tightest side, a tenth at most. A drawing
+  // that touches an edge stays there, so a trim never adds space or moves artwork off centre.
+  const blank = Math.min(minimumX, minimumY, columns - 1 - maximumX, rows - 1 - maximumY)
+  const tenth = Math.max(paintedWidth, paintedHeight) / 10
+  const margin = tiny ? tenth : Math.min(tenth, (blank * width) / columns)
+  const crop = roundBox([
+    left + (minimumX * width) / columns - margin,
+    top + (minimumY * height) / rows - margin,
+    paintedWidth + 2 * margin,
+    paintedHeight + 2 * margin,
+  ])
+  // Less than a twentieth is the margin of an ordinary icon, not space worth cutting.
+  const spacious = tiny || crop[2] < width * 0.95 || crop[3] < height * 0.95
+  const possible = spacious && !dependsOnViewport(input.documentRoot)
+  return {
+    contrast,
+    tiny,
+    // Only a drawing that is hard to see is enlarged without being asked.
+    box: tiny && possible ? crop : undefined,
+    spacious,
+    repair: possible && !thumbnail ? repair(input.value, crop) : undefined,
+  }
 }
 
 export function useSvgVisibility(
@@ -318,13 +354,14 @@ export function useSvgVisibility(
       image,
       sample,
       contrast,
-      repair: measurement?.repair,
-      action: input.missing ? 'Add viewBox' : 'Trim empty space',
-      warning: input.missing
-        ? 'Without a viewBox, this SVG may not scale on your site.'
+      problem: input.missing
+        ? ('fixedSize' as const)
         : measurement?.tiny
-          ? 'Most of this SVG is empty space, so the drawing may look tiny on your site.'
+          ? ('tiny' as const)
           : undefined,
+      repair: measurement?.repair,
+      // Known only after the drawing was measured. A drawing with nothing to cut is not a refusal.
+      filled: measurement?.spacious === false,
     }
   }, [value, input, current, measurement, contrast, color, thumbnail])
 }
