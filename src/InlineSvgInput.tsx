@@ -162,6 +162,14 @@ const unbroken = (dimensions: string) => dimensions.replaceAll(' ', '\u00a0')
 /** The control that takes the focus back when the button that was pressed is gone. */
 type Origin = Tool['key'] | 'background' | 'file'
 
+type Change = {
+  id: string
+  original: string
+  markup: string
+  origin: Origin
+  done: string
+}
+
 export function InlineSvgInput(props: StringInputProps) {
   // The standalone preview harness has no Studio provider.
   return Object.hasOwn(props, 'renderDefault') ? <StudioInput {...props} /> : <Input {...props} />
@@ -226,23 +234,13 @@ const Input = ({
       value && metadata && !readOnly && options.currentColor === true ? withTextColor(value) : null,
     [value, metadata, readOnly, options.currentColor],
   )
-  const [fix, setFix] = useState<{
-    id: string
-    original: string
-    markup: string
-    applied: boolean
-    origin: Origin
-    done: string
-  } | null>(null)
-  if (
-    fix &&
-    (readOnly ||
-      id !== fix.id ||
-      (value !== fix.original && value !== fix.markup) ||
-      (!fix.applied && value !== fix.original))
-  )
-    setFix(null)
-  const pending = fix && !fix.applied ? fix : null
+  const [pending, setPending] = useState<Change | null>(null)
+  if (pending && (readOnly || id !== pending.id || value !== pending.original)) setPending(null)
+  // It outlives a moment without a connection, in which the Studio locks the document.
+  const [applied, setApplied] = useState<Change | null>(null)
+  if (applied && (id !== applied.id || (value !== applied.original && value !== applied.markup)))
+    setApplied(null)
+  const last = applied?.markup === value ? applied : null
   const repaired = pending?.markup
   const newDimensions = useMemo(
     () => (repaired ? inspectSvg(repaired)?.dimensions : undefined),
@@ -344,23 +342,23 @@ const Input = ({
 
   const applyMarkup = (markup: string, source: 'edit' | 'replacement') => {
     setComparison(null)
-    setFix(null)
+    setPending(null)
     if (!inspectSvg(markup)) {
       setError({id, value, message: invalid})
-      return false
+      return
     }
     setError(null)
+    if (markup !== value) setApplied(null)
     if (source === 'edit') carryBackground(markup)
     onChange(set(markup))
-    return true
   }
 
   /** Every change a tool makes goes through here, so that each can be taken back. */
-  function applyChange(change: Omit<NonNullable<typeof fix>, 'applied'>) {
+  function applyChange(change: Change) {
     revision.current++
     returnFocus.current = change.origin
-    if (applyMarkup(change.markup, 'edit') && change.markup !== change.original)
-      setFix({...change, applied: true})
+    applyMarkup(change.markup, 'edit')
+    if (change.markup !== change.original) setApplied(change)
   }
 
   const upload = async (file?: File) => {
@@ -435,7 +433,7 @@ const Input = ({
     revision.current++
     returnFocus.current = origin
     setError(null)
-    setFix({id, original: value, markup: visibility.repair, applied: false, origin, done})
+    setPending({id, original: value, markup: visibility.repair, origin, done})
   }
 
   function runTool(tool: Tool['key']) {
@@ -465,7 +463,7 @@ const Input = ({
       })
     if (options.editCode) tools.push({key: 'editCode', label: 'Edit code', reason: answering})
     // After use the tool stays, switched off, so that no other tool moves under the pointer.
-    const matched = fix?.applied && fix.origin === 'textColor' && fix.markup === value
+    const matched = last?.origin === 'textColor'
     if (textColor || matched)
       tools.push({
         key: 'textColor',
@@ -598,22 +596,23 @@ const Input = ({
             data-look="outline"
             onClick={() => {
               returnFocus.current = pending.origin
-              setFix(null)
+              setPending(null)
             }}
           >
             Cancel
           </Button>
         </Message>
       )}
-      {fix?.applied && fix.markup === value && !comparison && (
-        <Message text={fix.done}>
+      {last && !readOnly && !pending && !comparison && (
+        <Message text={last.done}>
           <Button
             type="button"
             data-look="outline"
             onClick={() => {
               revision.current++
-              returnFocus.current = fix.origin
-              applyMarkup(fix.original, 'edit')
+              returnFocus.current = last.origin
+              // The original brings its own background, so nothing is carried over to it.
+              applyMarkup(last.original, 'replacement')
             }}
           >
             Restore original

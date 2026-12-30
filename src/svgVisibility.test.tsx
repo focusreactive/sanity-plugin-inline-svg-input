@@ -52,7 +52,7 @@ const letters = fixture('white-lettering.svg')
 const small = fixture('small-icon.svg')
 const thin = fixture('fine-lines.svg')
 
-function field(original: string, readOnly = false) {
+function field(original: string, readOnly = false, options = {}) {
   const changed = vi.fn()
   function Field() {
     const [value, setValue] = useState(original)
@@ -60,7 +60,7 @@ function field(original: string, readOnly = false) {
       id: 'logo',
       value,
       readOnly,
-      schemaType: {},
+      schemaType: {options},
       onChange: (patch: {value: string}) => {
         changed(patch.value)
         setValue(patch.value)
@@ -131,6 +131,19 @@ it.each([
   expect(changed).toHaveBeenCalledWith(expect.stringContaining('viewBox="' + box + '"'))
   click('Restore original')
   expect(changed).toHaveBeenLastCalledWith(value)
+})
+
+it('keeps the way back from the last change while a preview is open and after it is cancelled', async () => {
+  const {changed} = field(fixed, false, {edit: true})
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', {name}))
+  press('Edit title and colors')
+  fireEvent.change(screen.getByLabelText('Title'), {target: {value: 'Dot'}})
+  press('Apply')
+  fireEvent.click(await screen.findByRole('button', {name: 'Make it resize'}))
+  expect(screen.queryByRole('button', {name: 'Restore original'})).toBeNull()
+  press('Cancel')
+  press('Restore original')
+  expect(changed).toHaveBeenLastCalledWith(fixed)
 })
 
 it.each([

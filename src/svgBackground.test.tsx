@@ -180,6 +180,31 @@ it.each([
   expect(client.delete).not.toHaveBeenCalled()
 })
 
+it('restores the original with its own background and writes nothing to it', async () => {
+  vi.stubGlobal('crypto', webcrypto)
+  client.getDocument.mockResolvedValue({background: 'Dark'})
+  const onChange = vi.fn()
+  const props = {
+    value,
+    onChange,
+    schemaType: {options: {editCode: true}},
+    renderDefault: vi.fn(),
+  } as unknown as StringInputProps
+  const view = render(<InlineSvgInput {...props} />)
+  await screen.findByRole('button', {name: 'Dark', pressed: true})
+  select('Edit code')
+  const next = '<svg><circle r="3"/></svg>'
+  fireEvent.change(screen.getByLabelText('SVG code'), {target: {value: next}})
+  select('Apply')
+  view.rerender(<InlineSvgInput {...props} value={next} />)
+  select('Light')
+  await waitFor(() => expect(client.createOrReplace).toHaveBeenCalledTimes(2))
+  select('Restore original')
+  view.rerender(<InlineSvgInput {...props} />)
+  await screen.findByRole('button', {name: 'Dark', pressed: true})
+  expect(client.createOrReplace.mock.calls.map(([saved]) => saved._id)).not.toContain(identifier)
+})
+
 it.each(['upload', 'paste', 'drop'])('loads the replacement background on %s', async (source) => {
   const view = field()
   select('Dark')
