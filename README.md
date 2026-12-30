@@ -93,6 +93,8 @@ One bar above the picture holds every tool. The picture shows the drawing large 
 
 Every option is off by default. **Match text color** and **Play** appear only for files they work on. **Edit code** opens every file, so that you can remove what blocks it. Any other tool that can't change the current file is switched off and says why.
 
+After a tool has changed the file, **Restore original** puts the previous file back. It is available while the field stays open and the new value hasn't changed.
+
 ### Check an icon against different backgrounds
 
 Studio shares the large preview and sample background across users and computers in the same dataset. Reopen the field to see another editor's choice. Applying an edit, optimization or repair copies the selected light or dark background to the new SVG. The original keeps its choice. Uploading, dropping or pasting a replacement loads its own setting. Read-only fields load the shared choice and keep changes local until you leave the field.
@@ -107,7 +109,7 @@ Studio checks the visible edges of the drawing against the current background an
 
 A file without a viewBox may not resize on a site. **Make it resize** adds one from the file's pixel dimensions.
 
-Both show a preview first. Look at the small sizes and choose **Apply** or **Cancel**. **Restore original** is available while the field stays open and the new value hasn't changed. Previewing alone never updates a document. Studio skips automatic contrast, trimming and repairs for animation or when it can't measure the drawing. It also refuses to trim files where a new canvas could cut or move something: live text, pictures from other servers, sizes in CSS or percent, and reused symbols without a size.
+Both show a preview first. Look at the small sizes and choose **Apply** or **Cancel**. Previewing alone never updates a document. Studio skips automatic contrast, trimming and repairs for animation or when it can't measure the drawing. It also refuses to trim files where a new canvas could cut or move something: live text, pictures from other servers, sizes in CSS or percent, and reused symbols without a size.
 
 ### Play an animated SVG
 
@@ -167,7 +169,7 @@ export function PageLogo({logo}: {logo: string | null}) {
 }
 ```
 
-Studio isolates each shared thumbnail. The inline preview component scopes gradient, title and description IDs to each copy, including on the server. Give independent React roots distinct `identifierPrefix` values and reuse each prefix during hydration. Use ordinary local references such as `url(#logo-gradient)`. Embedded styles require browser support for CSS `@scope`. Ordinary class rules are scoped, but global at-rules, CSS ID selectors and escaped references are outside this support.
+The field, `InlineSvgPreviewItem` and the shared thumbnails keep the IDs of every drawing apart, so two logos can use the same name for a gradient, a mask or a clip path. `InlineSvgPreviewComponent` scopes gradient, title and description IDs to each copy, including on the server. Masks, clip paths and filters need names of their own there. Give independent React roots distinct `identifierPrefix` values and reuse each prefix during hydration. Use ordinary local references such as `url(#logo-gradient)`. Embedded styles require browser support for CSS `@scope`. Ordinary class rules are scoped, but global at-rules, CSS ID selectors and escaped references are outside this support.
 
 ## Preview
 

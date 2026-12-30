@@ -15,6 +15,7 @@ This repo is public. Never write a client name, a deal name or anything from a p
 - `src/controls.tsx`: the button, tip and menu they share, in the look of the Studio without Sanity UI.
 - `src/InlineSvgPreviewItem.tsx`, `src/InlineSvgPreviewComponent.tsx`: the preview item and the preview component.
 - `src/svgVisibility.ts`, `src/svgCanvas.ts`: what the drawing looks like on its ground, and when and how its canvas can be trimmed.
+- `src/ownIds.ts`: gives the ids of a drawing names of their own before the Studio shows it inline.
 - `src/svg.ts`: sanitizing and file reading, shared by all of the above.
 - `test/fixtures/`: SVG files the unit and e2e tests share.
 - `dev/harness/`: a page that renders the input without a Studio, for Playwright.

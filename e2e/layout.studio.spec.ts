@@ -150,6 +150,18 @@ const states: Record<string, State> = {
     act: (field) => choose(field, 'Reduce file size'),
     shows: (field) => expect(visible(field, 'Apply')).toBeVisible({timeout: 20_000}),
   },
+  'edited': {
+    value: logo,
+    async act(field) {
+      await choose(field, 'Edit title and colors')
+      await field.getByLabel('Title', {exact: true}).fill('Two shapes')
+      await visible(field, 'Apply').click()
+    },
+    async shows(field) {
+      await text('Changes applied.')(field)
+      await expect(visible(field, 'Restore original')).toBeVisible()
+    },
+  },
   'background-not-saved': {
     value: logo,
     before: (page) =>

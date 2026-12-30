@@ -126,7 +126,12 @@ function useRoom() {
 
 const invalid =
   'That was not a valid SVG. Choose an .svg file, or paste SVG code that starts with <svg>.'
-const recolored = 'The icon now takes the color of the text around it.'
+const done = {
+  edit: 'Changes applied.',
+  editCode: 'Changes applied.',
+  textColor: 'The icon now takes the color of the text around it.',
+  optimize: 'File size reduced.',
+}
 const repairs = {
   fixedSize: {
     warning: 'This SVG may not resize on your site.',
@@ -156,6 +161,14 @@ const unbroken = (dimensions: string) => dimensions.replaceAll(' ', '\u00a0')
 
 /** The control that takes the focus back when the button that was pressed is gone. */
 type Origin = Tool['key'] | 'background' | 'file'
+
+type Change = {
+  id: string
+  original: string
+  markup: string
+  origin: Origin
+  done: string
+}
 
 export function InlineSvgInput(props: StringInputProps) {
   // The standalone preview harness has no Studio provider.
@@ -221,30 +234,20 @@ const Input = ({
       value && metadata && !readOnly && options.currentColor === true ? withTextColor(value) : null,
     [value, metadata, readOnly, options.currentColor],
   )
-  const [fix, setFix] = useState<{
-    id: string
-    original: string
-    markup: string
-    applied: boolean
-    origin: Origin
-    done: string
-  } | null>(null)
-  if (
-    fix &&
-    (readOnly ||
-      id !== fix.id ||
-      (value !== fix.original && value !== fix.markup) ||
-      (!fix.applied && value !== fix.original))
-  )
-    setFix(null)
-  const pending = fix && !fix.applied ? fix : null
+  const [pending, setPending] = useState<Change | null>(null)
+  if (pending && (readOnly || id !== pending.id || value !== pending.original)) setPending(null)
+  // It outlives a moment without a connection, in which the Studio locks the document.
+  const [applied, setApplied] = useState<Change | null>(null)
+  if (applied && (id !== applied.id || (value !== applied.original && value !== applied.markup)))
+    setApplied(null)
+  const last = applied?.markup === value ? applied : null
   const repaired = pending?.markup
   const newDimensions = useMemo(
     () => (repaired ? inspectSvg(repaired)?.dimensions : undefined),
     [repaired],
   )
   const displayed = pending?.markup ?? comparison?.markup ?? value
-  const {background, setBackground, carryBackground, failed} = useSvgBackground(
+  const {background, setBackground, carryBackground, returnBackground, failed} = useSvgBackground(
     backgroundClient,
     value,
     readOnly,
@@ -337,16 +340,26 @@ const Input = ({
     revision.current++
   }, [id, value, readOnly, options?.optimize])
 
-  const applyMarkup = (markup: string, source: 'edit' | 'replacement') => {
+  const applyMarkup = (markup: string, source: 'edit' | 'original' | 'replacement') => {
     setComparison(null)
-    setFix(null)
+    setPending(null)
     if (!inspectSvg(markup)) {
       setError({id, value, message: invalid})
       return
     }
     setError(null)
+    if (markup !== value) setApplied(null)
     if (source === 'edit') carryBackground(markup)
+    else if (source === 'original') returnBackground(markup)
     onChange(set(markup))
+  }
+
+  /** Every change a tool makes goes through here, so that each can be taken back. */
+  function applyChange(change: Change) {
+    revision.current++
+    returnFocus.current = change.origin
+    applyMarkup(change.markup, 'edit')
+    if (change.markup !== change.original) setApplied(change)
   }
 
   const upload = async (file?: File) => {
@@ -367,19 +380,19 @@ const Input = ({
   }
 
   if (editing) {
-    if (readOnly || editing.id !== id || editing.original !== value || !options[editing.mode])
-      setEditing(null)
+    const {mode, original} = editing
+    if (readOnly || editing.id !== id || original !== value || !options[mode]) setEditing(null)
     else
       return (
         <SvgEditor
-          mode={editing.mode}
-          original={value}
+          mode={mode}
+          original={original}
           surface={editing.surface}
           color={editing.color}
           cancel={closeEditor}
           apply={(markup) => {
-            closeEditor()
-            applyMarkup(markup, 'edit')
+            setEditing(null)
+            applyChange({id, original, markup, origin: mode, done: done[mode]})
           }}
         />
       )
@@ -421,14 +434,7 @@ const Input = ({
     revision.current++
     returnFocus.current = origin
     setError(null)
-    setFix({id, original: value, markup: visibility.repair, applied: false, origin, done})
-  }
-
-  function applyRepair(repair: NonNullable<typeof fix>) {
-    revision.current++
-    returnFocus.current = repair.origin
-    applyMarkup(repair.markup, 'edit')
-    setFix({...repair, applied: true})
+    setPending({id, original: value, markup: visibility.repair, origin, done})
   }
 
   function runTool(tool: Tool['key']) {
@@ -436,13 +442,12 @@ const Input = ({
     else if (tool === 'optimize') void optimize()
     else if (tool === 'trim') previewRepair('trim', repairs.tiny.done)
     else if (value && textColor)
-      applyRepair({
+      applyChange({
         id,
         original: value,
         markup: textColor,
-        applied: true,
         origin: 'textColor',
-        done: recolored,
+        done: done.textColor,
       })
   }
 
@@ -459,7 +464,7 @@ const Input = ({
       })
     if (options.editCode) tools.push({key: 'editCode', label: 'Edit code', reason: answering})
     // After use the tool stays, switched off, so that no other tool moves under the pointer.
-    const matched = fix?.applied && fix.origin === 'textColor' && fix.markup === value
+    const matched = last?.origin === 'textColor'
     if (textColor || matched)
       tools.push({
         key: 'textColor',
@@ -584,7 +589,7 @@ const Input = ({
               : '')
           }
         >
-          <Button type="button" data-look="solid" onClick={() => applyRepair(pending)}>
+          <Button type="button" data-look="solid" onClick={() => applyChange(pending)}>
             Apply
           </Button>
           <Button
@@ -592,22 +597,22 @@ const Input = ({
             data-look="outline"
             onClick={() => {
               returnFocus.current = pending.origin
-              setFix(null)
+              setPending(null)
             }}
           >
             Cancel
           </Button>
         </Message>
       )}
-      {fix?.applied && fix.markup === value && !comparison && (
-        <Message text={fix.done}>
+      {last && !readOnly && !pending && !comparison && (
+        <Message text={last.done}>
           <Button
             type="button"
             data-look="outline"
             onClick={() => {
               revision.current++
-              returnFocus.current = fix.origin
-              applyMarkup(fix.original, 'edit')
+              returnFocus.current = last.origin
+              applyMarkup(last.original, 'original')
             }}
           >
             Restore original
@@ -627,11 +632,15 @@ const Input = ({
             <Button
               type="button"
               data-look="solid"
-              onClick={() => {
-                revision.current++
-                returnFocus.current = 'optimize'
-                applyMarkup(comparison.markup, 'edit')
-              }}
+              onClick={() =>
+                applyChange({
+                  id,
+                  original: comparison.original,
+                  markup: comparison.markup,
+                  origin: 'optimize',
+                  done: done.optimize,
+                })
+              }
             >
               Apply
             </Button>

@@ -1,4 +1,4 @@
-import {cleanup, fireEvent, render, screen, within} from '@testing-library/react'
+import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react'
 import {useState} from 'react'
 import {set, type StringInputProps} from 'sanity'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
@@ -30,11 +30,15 @@ afterEach(() => {
 
 function field(original: string | undefined, props: Partial<StringInputProps> = {}) {
   const changed = vi.fn()
+  let lock: (locked: boolean) => void = () => {}
   function Field() {
     const [value, setValue] = useState(original)
+    const [readOnly, setReadOnly] = useState(false)
+    lock = (locked) => act(() => setReadOnly(locked))
     const inputProps = {
       id: 'logo',
       value,
+      readOnly,
       schemaType: {options: everything},
       onChange: (patch: {type: string; value?: string}) => {
         changed(patch)
@@ -44,11 +48,15 @@ function field(original: string | undefined, props: Partial<StringInputProps> = 
     } as unknown as StringInputProps
     return <InlineSvgInput {...inputProps} />
   }
-  return {...render(<Field />), changed}
+  return {...render(<Field />), changed, lock: (locked: boolean) => lock(locked)}
 }
 
 const button = (name: string) => screen.getByRole('button', {name})
 const more = () => button('More')
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), {target: {value}})
+const paste = (text: string) =>
+  fireEvent.paste(screen.getByLabelText('Replace SVG'), {clipboardData: {getData: () => text}})
 const press = (key: string) => fireEvent.keyDown(document.activeElement!, {key})
 const items = () => within(screen.getByRole('menu')).getAllByRole('menuitem')
 
@@ -103,6 +111,85 @@ describe('the bar', () => {
     fireEvent.click(button('Restore original'))
     expect(changed).toHaveBeenLastCalledWith(set(icon))
     expect(button('Match text color')).toBeTruthy()
+  })
+
+  it.each([
+    ['Edit title and colors', 'Changes applied.', () => type('Title', 'Arrow')],
+    ['Edit code', 'Changes applied.', () => type('SVG code', icon.replace('#112233', '#445566'))],
+    ['Reduce file size', 'File size reduced.', () => screen.findByText(/It looks the same/)],
+  ])('restores the file that %s replaced', async (tool, done, answer) => {
+    const {changed} = field(icon)
+    fireEvent.click(button(tool))
+    await answer()
+    fireEvent.click(button('Apply'))
+    expect(changed).toHaveBeenCalledOnce()
+    expect(changed.mock.lastCall?.[0].value).not.toBe(icon)
+    expect(screen.getByText(done)).toBeTruthy()
+    expect(document.activeElement).toBe(button(tool))
+    fireEvent.click(button('Restore original'))
+    expect(changed).toHaveBeenLastCalledWith(set(icon))
+    expect(screen.queryByRole('button', {name: 'Restore original'})).toBeNull()
+    expect(document.activeElement).toBe(button(tool))
+  })
+
+  it('offers nothing to restore when the code was applied as it was', () => {
+    field(icon)
+    fireEvent.click(button('Edit code'))
+    fireEvent.click(button('Apply'))
+    expect(screen.queryByRole('button', {name: 'Restore original'})).toBeNull()
+  })
+
+  function recolor(from: string, to: string) {
+    fireEvent.click(button('Edit code'))
+    type('SVG code', from.replace('#112233', to))
+    fireEvent.click(button('Apply'))
+  }
+
+  it('restores the last file only, and nothing after a new upload', () => {
+    const {changed} = field(icon)
+    recolor(icon, '#445566')
+    recolor(icon, '#778899')
+    fireEvent.click(button('Restore original'))
+    expect(changed).toHaveBeenLastCalledWith(set(icon.replace('#112233', '#445566')))
+    paste(icon.replace('#112233', '#778899'))
+    expect(screen.queryByRole('button', {name: 'Restore original'})).toBeNull()
+    recolor(icon, '#112233')
+    expect(button('Restore original')).toBeTruthy()
+    paste(fixture('logo.svg'))
+    expect(screen.queryByRole('button', {name: 'Restore original'})).toBeNull()
+  })
+
+  it.each([
+    [
+      'a code panel that was cancelled',
+      () => {
+        fireEvent.click(button('Edit code'))
+        fireEvent.click(button('Cancel'))
+      },
+    ],
+    [
+      'the same code applied again',
+      () => {
+        fireEvent.click(button('Edit code'))
+        fireEvent.click(button('Apply'))
+      },
+    ],
+    ['a paste that was no SVG', () => paste('hello')],
+  ])('keeps the way back after %s', (_, between) => {
+    const {changed} = field(icon)
+    recolor(icon, '#445566')
+    between()
+    fireEvent.click(button('Restore original'))
+    expect(changed).toHaveBeenLastCalledWith(set(icon))
+  })
+
+  it('hides the way back while the document is locked, and brings it back', () => {
+    const {lock} = field(icon)
+    recolor(icon, '#445566')
+    lock(true)
+    expect(screen.queryByRole('button', {name: 'Restore original'})).toBeNull()
+    lock(false)
+    expect(button('Restore original')).toBeTruthy()
   })
 
   it('shows a tip on hover, and Escape closes only the tip', () => {

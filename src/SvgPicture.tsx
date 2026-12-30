@@ -1,6 +1,7 @@
 import type {ReactNode, RefObject} from 'react'
 import {css, styled} from 'styled-components'
 
+import {useOwnIds} from './ownIds'
 import {backdrop} from './svgVisibility'
 
 /** How much room the field has: a document, a narrow pane, or half of a side panel. */
@@ -150,12 +151,13 @@ export function SvgPicture({
   onSampleError: () => void
 }) {
   const sizes = sample ? room : undefined
+  const drawing = useOwnIds(children ? '' : markup)
   return (
     <Ground ref={host} {...surface} data-room={room}>
       {children ? (
         <Drawing data-sizes={sizes}>{children}</Drawing>
       ) : (
-        <Drawing data-sizes={sizes} dangerouslySetInnerHTML={{__html: markup}} />
+        <Drawing data-sizes={sizes} dangerouslySetInnerHTML={{__html: drawing}} />
       )}
       {sample && (
         <Sizes aria-label="Actual sizes" data-room={room}>

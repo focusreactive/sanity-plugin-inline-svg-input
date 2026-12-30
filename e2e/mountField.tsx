@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import type {StringInputProps} from 'sanity'
 
 import {applyPatches} from '../dev/harness/applyPatches'
+import {InlineSvgPreviewItem} from '../src'
 import {InlineSvgInput} from '../src/InlineSvgInput'
 
 export type FieldSetup = {
@@ -46,4 +47,31 @@ export function mountField(setup: FieldSetup) {
   if (setup.width) host.style.width = `${setup.width}px`
   document.querySelector('[data-testid="field"]')?.after(host)
   createRoot(host).render(<Field {...setup} />)
+}
+
+/** Drawings in one React root, as in a Studio. The last one always stands in the same place. */
+export function mountDrawings(values: string[], place: 'field' | 'list') {
+  const host = document.createElement('div')
+  document.body.append(host)
+  createRoot(host).render(
+    values.map((value, index) => (
+      <div
+        key={value}
+        data-testid="mounted"
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: (values.length - 1 - index) * 620,
+          width: 600,
+          background: 'white',
+        }}
+      >
+        {place === 'field' ? (
+          <Field value={value} options={{}} />
+        ) : (
+          <InlineSvgPreviewItem icon={value} title="Drawing" />
+        )}
+      </div>
+    )),
+  )
 }
