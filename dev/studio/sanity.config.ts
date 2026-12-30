@@ -1,8 +1,16 @@
-import {defineConfig, defineField, defineType} from 'sanity'
+import {defineConfig, defineField, defineType, type ConditionalPropertyCallback} from 'sanity'
 import {structureTool} from 'sanity/structure'
 
 import {inlineSvgInput} from '../../src'
 import {iconMedia} from './iconMedia'
+
+const everyOption = {
+  edit: true,
+  editCode: true,
+  optimize: true,
+  currentColor: true,
+  playback: true,
+}
 
 const libraryPage = defineType({
   name: 'libraryPage',
@@ -64,7 +72,44 @@ const editableIcon = defineType({
     defineField({
       name: 'icon',
       type: 'inlineSvg',
-      options: {edit: true, editCode: true, optimize: true, currentColor: true},
+      options: everyOption,
+    }),
+  ],
+})
+
+const isLocked: ConditionalPropertyCallback = ({document}) => document?.locked === true
+
+// The field at each width the Studio gives it: a document, and half of one. In a side panel or a
+// small window the two columns are the narrowest a field gets.
+const fieldWidths = defineType({
+  name: 'fieldWidths',
+  title: 'Field widths',
+  type: 'document',
+  fieldsets: [{name: 'columns', title: 'Two columns', options: {columns: 2}}],
+  fields: [
+    defineField({name: 'title', type: 'string'}),
+    defineField({name: 'locked', title: 'Read-only fields', type: 'boolean'}),
+    defineField({
+      name: 'wide',
+      title: 'Whole width',
+      type: 'inlineSvg',
+      options: everyOption,
+      readOnly: isLocked,
+    }),
+    defineField({
+      name: 'half',
+      title: 'Every option',
+      type: 'inlineSvg',
+      fieldset: 'columns',
+      options: everyOption,
+      readOnly: isLocked,
+    }),
+    defineField({
+      name: 'plain',
+      title: 'No options',
+      type: 'inlineSvg',
+      fieldset: 'columns',
+      readOnly: isLocked,
     }),
   ],
 })
@@ -77,5 +122,5 @@ export default defineConfig({
   projectId: process.env.SANITY_STUDIO_PROJECT_ID ?? 'e2e-unset',
   dataset: process.env.SANITY_STUDIO_DATASET ?? 'e2e',
   plugins: [structureTool(), inlineSvgInput({sharedSvg: true})],
-  schema: {types: [inlineSvgTest, libraryPage, iconExample, editableIcon]},
+  schema: {types: [inlineSvgTest, libraryPage, iconExample, editableIcon, fieldWidths]},
 })

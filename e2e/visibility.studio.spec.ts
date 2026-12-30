@@ -43,8 +43,8 @@ const examples = [
     file: 'missing-viewbox.svg',
     title: 'Missing viewBox',
     box: '0 0 16 16',
-    action: 'Add viewBox',
-    warning: /Without a viewBox/,
+    action: 'Make it resize',
+    warning: /may not resize/,
   },
   {
     file: 'empty-space.svg',
@@ -156,13 +156,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
             await image.evaluate((element: HTMLImageElement) => element.decode())
             const bounds = await image.boundingBox()
             expect(bounds?.width).toBe(size)
-            expect(bounds?.height).toBeCloseTo(
-              asset.file === 'white-lettering.svg' ? (size * 60) / 220 : size,
-              1,
-            )
+            expect(bounds?.height).toBe(size)
           }),
         )
-        const button = (name: string) => page.getByRole('button', {name, exact: true})
+        // The bar offers a trim too. The warning comes after it.
+        const button = (name: string) => page.getByRole('button', {name, exact: true}).last()
         if (asset.action) await expect(button(asset.action)).toBeEnabled()
         await capture('field', field.locator('..'))
         if (asset.file === 'white-logo.svg') {
@@ -183,12 +181,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
         if (asset.action) {
           await expect(page.getByText(asset.warning)).toBeVisible()
           await button(asset.action).click()
-          await expect(button('Apply fix')).toBeVisible()
+          await expect(button('Apply')).toBeVisible()
           expect(await readDraft()).toEqual([])
           await capture('preview', field.locator('..'))
-          await button('Cancel fix').click()
+          await button('Cancel').click()
           await button(asset.action).click()
-          await button('Apply fix').click()
+          await button('Apply').click()
           await expect
             .poll(readDraft, {timeout: 30000})
             .toEqual([expect.stringContaining(`viewBox="${fieldBox}"`)])

@@ -34,6 +34,7 @@ const types = [
   'inlineSvgTest',
   'iconExample',
   'editableIcon',
+  'fieldWidths',
 ]
 const strangers = (await read('array::unique(*[]._type)')).filter(
   (type) => !types.includes(type) && !type.startsWith('system.'),
@@ -55,7 +56,18 @@ const icons = (folder, prefix) =>
     }))
 const drawings = [...icons('./', ''), ...icons('unsafe/', 'unsafe-')]
 const isLarge = ({create}) => create.icon.length > 200_000
-const logo = readFileSync(new URL('logo.svg', fixtures), 'utf8')
+const drawing = (name) => readFileSync(new URL(name, fixtures), 'utf8')
+const logo = drawing('logo.svg')
+const widths = (id, title, artwork) => ({
+  create: {
+    _id: `widths-${id}`,
+    _type: 'fieldWidths',
+    title,
+    wide: artwork,
+    half: artwork,
+    plain: artwork,
+  },
+})
 
 const testDocuments = `*[_type in ${JSON.stringify(types)}]`
 const before = await read(`count(${testDocuments})`)
@@ -63,10 +75,10 @@ await mutate(types.map((type) => ({delete: {query: `*[_type == "${type}"]`}})))
 
 // The large drawings go one per request, because together they pass the request size limit.
 // They go first, because the Studio lists the newest documents on top.
-await Promise.all(drawings.filter(isLarge).map((drawing) => mutate([drawing])))
-await mutate(drawings.filter((drawing) => !isLarge(drawing)))
+await Promise.all(drawings.filter(isLarge).map((large) => mutate([large])))
+await mutate(drawings.filter((entry) => !isLarge(entry)))
 const reference = {_type: 'svgReference', _ref: 'shared-brand-mark'}
-await mutate([
+const examples = [
   {create: {_id: 'shared-brand-mark', _type: 'svgAsset', title: 'Brand mark', artwork: logo}},
   {create: {_id: 'page-about', _type: 'libraryPage', title: 'About', header: reference}},
   {
@@ -80,9 +92,13 @@ await mutate([
   },
   {create: {_id: 'example-icon', _type: 'iconExample', title: 'Logo', icon: logo}},
   {create: {_id: 'example-inline', _type: 'inlineSvgTest', title: 'Inline example', logo}},
-])
+  widths('still', 'Still logo', logo),
+  widths('artboard', 'Logo with empty space', drawing('artboard-logo.svg')),
+  widths('moving', 'Moving drawing', drawing('bounce.svg')),
+]
+await mutate(examples)
 
 const after = await read(`count(${testDocuments})`)
-if (after !== drawings.length + 5)
-  throw new Error(`Expected ${drawings.length + 5}, found ${after}`)
+if (after !== drawings.length + examples.length)
+  throw new Error(`Expected ${drawings.length + examples.length}, found ${after}`)
 process.stdout.write(`Removed ${before} documents, added ${after}\n`)

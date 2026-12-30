@@ -35,4 +35,4 @@ With those set, `pnpm test:e2e` starts `dev/studio` on port 3333, signs in by wr
 
 To try the dev Studio by hand: `SANITY_STUDIO_PROJECT_ID=<id> SANITY_STUDIO_DATASET=e2e pnpm dev:studio`.
 
-To put the test dataset back to a clean state, run `node dev/studio/reset.mjs` with the same three variables. It deletes every test document, drafts included, and adds each drawing from `test/fixtures/`, one shared SVG and two pages that use it.
+To put the test dataset back to a clean state, run `node dev/studio/reset.mjs` with the same three variables. It deletes every test document, drafts included, and adds each drawing from `test/fixtures/`, one shared SVG and two pages that use it, and three **Field widths** documents. Those show one drawing in a wide field and in two narrow ones, with every option on.
