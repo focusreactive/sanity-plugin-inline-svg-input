@@ -49,6 +49,8 @@ function field(original: string | undefined, props: Partial<StringInputProps> = 
 
 const button = (name: string) => screen.getByRole('button', {name})
 const more = () => button('More')
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), {target: {value}})
 const press = (key: string) => fireEvent.keyDown(document.activeElement!, {key})
 const items = () => within(screen.getByRole('menu')).getAllByRole('menuitem')
 
@@ -103,6 +105,55 @@ describe('the bar', () => {
     fireEvent.click(button('Restore original'))
     expect(changed).toHaveBeenLastCalledWith(set(icon))
     expect(button('Match text color')).toBeTruthy()
+  })
+
+  it.each([
+    ['Edit title and colors', 'Changes applied.', () => type('Title', 'Arrow')],
+    ['Edit code', 'Changes applied.', () => type('SVG code', icon.replace('#112233', '#445566'))],
+    ['Reduce file size', 'File size reduced.', () => screen.findByText(/It looks the same/)],
+  ])('restores the file that %s replaced', async (tool, done, answer) => {
+    const {changed} = field(icon)
+    fireEvent.click(button(tool))
+    await answer()
+    fireEvent.click(button('Apply'))
+    expect(changed).toHaveBeenCalledOnce()
+    expect(changed.mock.lastCall?.[0].value).not.toBe(icon)
+    expect(screen.getByText(done)).toBeTruthy()
+    expect(document.activeElement).toBe(button(tool))
+    fireEvent.click(button('Restore original'))
+    expect(changed).toHaveBeenLastCalledWith(set(icon))
+    expect(screen.queryByRole('button', {name: 'Restore original'})).toBeNull()
+    expect(document.activeElement).toBe(button(tool))
+  })
+
+  it('offers nothing to restore when the code was applied as it was', () => {
+    field(icon)
+    fireEvent.click(button('Edit code'))
+    fireEvent.click(button('Apply'))
+    expect(screen.queryByRole('button', {name: 'Restore original'})).toBeNull()
+  })
+
+  it('restores the last file only, and nothing after a new upload', () => {
+    const {changed} = field(icon)
+    const second = icon.replace('#112233', '#445566')
+    for (const code of [second, icon.replace('#112233', '#778899')]) {
+      fireEvent.click(button('Edit code'))
+      type('SVG code', code)
+      fireEvent.click(button('Apply'))
+    }
+    // Looking at the code again without a change keeps the way back.
+    fireEvent.click(button('Edit code'))
+    fireEvent.click(button('Cancel'))
+    fireEvent.click(button('Restore original'))
+    expect(changed).toHaveBeenLastCalledWith(set(second))
+    fireEvent.click(button('Edit code'))
+    type('SVG code', icon)
+    fireEvent.click(button('Apply'))
+    expect(button('Restore original')).toBeTruthy()
+    fireEvent.paste(screen.getByLabelText('Replace SVG'), {
+      clipboardData: {getData: () => fixture('logo.svg')},
+    })
+    expect(screen.queryByRole('button', {name: 'Restore original'})).toBeNull()
   })
 
   it('shows a tip on hover, and Escape closes only the tip', () => {

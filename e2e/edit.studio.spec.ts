@@ -128,6 +128,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await button('Apply').press('Enter')
       await expect(button('Edit code')).toBeFocused()
       await expect.poll(savedIcon, {timeout: 30000}).toBe(updated)
+      await capture('edit-applied')
+      await button('Restore original').press('Enter')
+      await expect(button('Edit code')).toBeFocused()
+      await expect.poll(savedIcon, {timeout: 30000}).toBe(edited)
+      await expect(button('Restore original')).toBeHidden()
     } finally {
       await request('mutate', {mutations: ids.map((documentId) => ({delete: {id: documentId}}))})
       expect(await request('query', {query: '*[_id in $ids]._id', params: {ids}})).toEqual([])

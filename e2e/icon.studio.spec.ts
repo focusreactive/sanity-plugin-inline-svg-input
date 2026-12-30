@@ -82,6 +82,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(smaller).toContain('#172135')
       await expect(page.getByText(formatSize(Buffer.byteLength(smaller)))).toBeVisible()
       await capture('size-after')
+      await button('Restore original').click()
+      await expect.poll(savedIcon, {timeout: 30000}).toBe(compass)
+      await button('Reduce file size').click()
+      await button('Apply').click()
+      await expect.poll(savedIcon, {timeout: 30000}).toBe(smaller)
 
       await button('Dark').click()
       await expect(button('Dark')).toHaveAttribute('aria-pressed', 'true')

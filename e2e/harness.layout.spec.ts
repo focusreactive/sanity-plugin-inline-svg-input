@@ -105,6 +105,31 @@ for (const width of widths) {
   })
 }
 
+for (const width of widths) {
+  for (const [tool, value] of [
+    ['Edit title and colors', fixture('logo.svg')],
+    ['Edit code', fixture('logo.svg')],
+    ['Reduce file size', fixture('empty-space.svg')],
+  ]) {
+    test(`${tool} can be taken back at ${width}`, async ({page}) => {
+      const field = await open(page, {value, width})
+      const stored = field.getByTestId('mounted-value')
+      await choose(field, tool)
+      if (tool === 'Edit title and colors') await field.getByLabel('Title').fill('Two shapes')
+      if (tool === 'Edit code')
+        await field.getByLabel('SVG code').fill(value.replace(/#[\da-f]{6}/i, '#445566'))
+      await field.getByRole('button', {name: 'Apply'}).click()
+      await expect(stored).not.toHaveJSProperty('textContent', value)
+      const restore = field.getByRole('button', {name: 'Restore original'})
+      await expect(restore).toBeVisible()
+      expect(await field.evaluate((root) => root.scrollWidth - root.clientWidth)).toBe(0)
+      await restore.click()
+      await expect(stored).toHaveJSProperty('textContent', value)
+      await expect(restore).toHaveCount(0)
+    })
+  }
+}
+
 test('the sizes stand in one row under the drawing in half of a side panel', async ({page}) => {
   const field = await open(page, {value: fixture('logo.svg'), width: 174})
   const boxes = await field

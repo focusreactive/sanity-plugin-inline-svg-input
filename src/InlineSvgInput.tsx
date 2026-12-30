@@ -126,7 +126,12 @@ function useRoom() {
 
 const invalid =
   'That was not a valid SVG. Choose an .svg file, or paste SVG code that starts with <svg>.'
-const recolored = 'The icon now takes the color of the text around it.'
+const done = {
+  edit: 'Changes applied.',
+  editCode: 'Changes applied.',
+  textColor: 'The icon now takes the color of the text around it.',
+  optimize: 'File size reduced.',
+}
 const repairs = {
   fixedSize: {
     warning: 'This SVG may not resize on your site.',
@@ -342,11 +347,20 @@ const Input = ({
     setFix(null)
     if (!inspectSvg(markup)) {
       setError({id, value, message: invalid})
-      return
+      return false
     }
     setError(null)
     if (source === 'edit') carryBackground(markup)
     onChange(set(markup))
+    return true
+  }
+
+  /** Every change a tool makes goes through here, so that each can be taken back. */
+  function applyChange(change: Omit<NonNullable<typeof fix>, 'applied'>) {
+    revision.current++
+    returnFocus.current = change.origin
+    if (applyMarkup(change.markup, 'edit') && change.markup !== change.original)
+      setFix({...change, applied: true})
   }
 
   const upload = async (file?: File) => {
@@ -367,19 +381,19 @@ const Input = ({
   }
 
   if (editing) {
-    if (readOnly || editing.id !== id || editing.original !== value || !options[editing.mode])
-      setEditing(null)
+    const {mode, original} = editing
+    if (readOnly || editing.id !== id || original !== value || !options[mode]) setEditing(null)
     else
       return (
         <SvgEditor
-          mode={editing.mode}
-          original={value}
+          mode={mode}
+          original={original}
           surface={editing.surface}
           color={editing.color}
           cancel={closeEditor}
           apply={(markup) => {
-            closeEditor()
-            applyMarkup(markup, 'edit')
+            setEditing(null)
+            applyChange({id, original, markup, origin: mode, done: done[mode]})
           }}
         />
       )
@@ -424,25 +438,17 @@ const Input = ({
     setFix({id, original: value, markup: visibility.repair, applied: false, origin, done})
   }
 
-  function applyRepair(repair: NonNullable<typeof fix>) {
-    revision.current++
-    returnFocus.current = repair.origin
-    applyMarkup(repair.markup, 'edit')
-    setFix({...repair, applied: true})
-  }
-
   function runTool(tool: Tool['key']) {
     if (tool === 'edit' || tool === 'editCode') startEditing(tool)
     else if (tool === 'optimize') void optimize()
     else if (tool === 'trim') previewRepair('trim', repairs.tiny.done)
     else if (value && textColor)
-      applyRepair({
+      applyChange({
         id,
         original: value,
         markup: textColor,
-        applied: true,
         origin: 'textColor',
-        done: recolored,
+        done: done.textColor,
       })
   }
 
@@ -584,7 +590,7 @@ const Input = ({
               : '')
           }
         >
-          <Button type="button" data-look="solid" onClick={() => applyRepair(pending)}>
+          <Button type="button" data-look="solid" onClick={() => applyChange(pending)}>
             Apply
           </Button>
           <Button
@@ -627,11 +633,15 @@ const Input = ({
             <Button
               type="button"
               data-look="solid"
-              onClick={() => {
-                revision.current++
-                returnFocus.current = 'optimize'
-                applyMarkup(comparison.markup, 'edit')
-              }}
+              onClick={() =>
+                applyChange({
+                  id,
+                  original: comparison.original,
+                  markup: comparison.markup,
+                  origin: 'optimize',
+                  done: done.optimize,
+                })
+              }
             >
               Apply
             </Button>
