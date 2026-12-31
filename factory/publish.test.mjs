@@ -26,7 +26,7 @@ write('review.md', 'PASS\nlooks good')
 write('checks.md', 'test pass\n40 passed')
 write(
   'build.md',
-  'Fix it\n## Why\n## Evidence\n## Merge danger\n## Notes for reviewer\nRelease: next because new feature\n@bad\n/run\nCloses #888\n![x](https://bad)',
+  'Title: fix(input): keep svg colors after upload\nOptions: none\nFix it\n## Why\n## Evidence\n## Merge danger\n## Notes for reviewer\nRelease: next because new feature\n@bad\n/run\nCloses #888\n![x](https://bad)',
 )
 write('plan.md', 'ASK\nA. first\nB. second\nPick A\n::warning::\n@bad')
 mkdirSync(root + '/shots/sub', {recursive: true})
@@ -106,7 +106,59 @@ try {
   patch('src/new.ts', '100644', 'a\u200Bb')
   run(false)
   patch('src/new.ts')
+  const build = readFileSync(root + '/build.md', 'utf8')
+  for (const title of [
+    'chore: propose changes for issue 40',
+    'feat(input): make it better',
+    'feat(input): show svg @everyone',
+  ]) {
+    write('build.md', build.replace(/^Title: .*/, 'Title: ' + title))
+    run(false)
+  }
+  write('build.md', build.replace('Options: none', 'Options: showSizes'))
+  run(false)
+  function insert(name, anchor, lines) {
+    const content = execFileSync(git, ['show', 'HEAD:' + name], {encoding: 'utf8'}).split('\n')
+    const index = content.indexOf(anchor)
+    assert.ok(index > 0)
+    return [
+      `diff --git a/${name} b/${name}`,
+      `--- a/${name}`,
+      `+++ b/${name}`,
+      `@@ -${index},2 +${index},${lines.length + 2} @@`,
+      ' ' + content[index - 1],
+      ...lines.map((line) => '+' + line),
+      ' ' + anchor,
+      '',
+    ].join('\n')
+  }
+  const studio = insert('dev/studio/sanity.config.ts', "      name: 'icons',", [
+    "      name: 'showSizesExample',",
+    "      title: 'Show icon sizes',",
+    "      type: 'inlineSvg',",
+    '      options: {showSizes: true},',
+    '    }),',
+    '    defineField({',
+  ])
+  const readme = insert('README.md', '## Preview', [
+    '`showSizes` lets editors compare icon sizes. Default is off. Example: `options: {showSizes: true}`.',
+    '',
+  ])
+  write('change.patch', studio + readme)
+  run(true)
+  for (const invalid of [
+    studio,
+    readme,
+    studio.replace('true', 'callback()') + readme,
+    studio + readme.replace('off', '[link](url)'),
+  ]) {
+    write('change.patch', invalid)
+    run(false)
+  }
+  write('build.md', build)
+  patch('src/new.ts')
   const log = run(true)
+  assert.ok(log.includes('--title fix(input): keep svg colors after upload'))
   for (const token of [
     '40 passed',
     'Closes #12',

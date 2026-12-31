@@ -3,6 +3,14 @@ import {existsSync, readFileSync, writeFileSync} from 'node:fs'
 import {isAbsolute, join} from 'node:path'
 
 import {invisible} from './community.mjs'
+import {
+  allowedPath,
+  examples,
+  paths,
+  permissions,
+  reviewExamples,
+  validateExample,
+} from './proposal.mjs'
 import {buildSections, protectedFile} from './publish.mjs'
 
 const stage = process.argv[2]
@@ -47,10 +55,7 @@ function run(role, data) {
   const tools = [...allowed]
   if (builder) {
     tools.push('Edit', 'Write')
-    for (const folder of ['src', 'test', 'e2e']) {
-      // Edit rules cover the Write tool too.
-      allowed.push('Edit(./' + folder + '/**)')
-    }
+    allowed.push(...permissions)
   }
   const settings = {
     disableAllHooks: true,
@@ -108,17 +113,39 @@ function run(role, data) {
   return result.stdout.trim()
 }
 
+function exampleChanges() {
+  const changes = new Map()
+  for (const name of examples) {
+    const original = spawnSync('git', ['show', ':' + name], {
+      encoding: 'utf8',
+      env: {PATH: process.env.PATH},
+    })
+    if (original.status !== 0 || !existsSync(name))
+      throw new StageFailure('Missing original example file')
+    const after = readFileSync(name, 'utf8')
+    if (after !== original.stdout) {
+      try {
+        changes.set(name, validateExample(name, original.stdout, after))
+      } catch (error) {
+        throw new StageFailure(error.message)
+      }
+    }
+  }
+  return changes
+}
+
 function writePatch() {
   const env = {...process.env}
   delete env.CLAUDE_CODE_OAUTH_TOKEN
   const command = (program, args) => spawnSync(program, args, {env, maxBuffer: 2 ** 24})
   const git = (...args) => {
-    const result = command('git', [...args, '--', 'src', 'test', 'e2e'])
+    const result = command('git', [...args, '--', ...paths])
     if (result.status !== 0) throw new StageFailure('git ' + args[0] + ' failed')
     return result.stdout
   }
   // A parse error must not stop here: format:check in the harness records the message for repair.
-  command('pnpm', ['exec', 'oxfmt', '--config', 'oxfmt.config.ts', '--write', 'src', 'test', 'e2e'])
+  command('pnpm', ['exec', 'oxfmt', '--config', 'oxfmt.config.ts', '--write', ...paths])
+  exampleChanges()
   git('add', '-N')
   const patch = git('diff', '--no-ext-diff')
   if (!patch.length) throw new StageFailure('the builder changed nothing')
@@ -132,7 +159,7 @@ function writePatch() {
   )
     throw new StageFailure('the patch adds invisible characters')
   const names = git('diff', '--name-only', '-z').toString().split('\0')
-  if (names.some(protectedFile))
+  if (names.some((name) => name && (!allowedPath(name) || protectedFile(name))))
     throw new StageFailure('the patch touches an instruction file, manifest or tool config')
   writeFileSync(join(directory, 'change.patch'), patch)
 }
@@ -156,6 +183,11 @@ function main() {
     if (!plan.startsWith('PLAN\n')) throw new StageFailure('a plan is required')
     report = run(stage, {issue, plan, review: optional('review.md'), checks: optional('checks.md')})
   } else {
+    const problems = reviewExamples(read('build.md'), exampleChanges())
+    if (problems.length) {
+      save('review', 'FIX\n' + problems.join('\n'))
+      return
+    }
     const observations = run('observe', {task: 'Upload and inspect an SVG in Studio.'})
     save('observations', observations)
     report = run(stage, {
