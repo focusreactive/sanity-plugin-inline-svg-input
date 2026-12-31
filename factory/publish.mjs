@@ -7,6 +7,7 @@ import {join, isAbsolute} from 'node:path'
 import {questionFor} from './answer.mjs'
 import {invisible, issueComments, limits, marks} from './community.mjs'
 import {comment, handToTeam, reserve} from './post.mjs'
+import {allowedPath, examples, proposal, reviewExamples, validateExample} from './proposal.mjs'
 import * as texts from './texts.mjs'
 
 const {
@@ -28,10 +29,11 @@ function check(valid, message) {
 // Hidden files are on the list because tools read configs such as .oxlintrc.json in any folder.
 // Agents read many Markdown names (AGENTS.override.md, GEMINI.md), so only known ones pass.
 export const protectedFile = (name) =>
-  /(^|\/)(\.[^/]*|package[\w.-]*\.(json5?|ya?ml)|pnpm-[\w-]+\.yaml|yarn\.lock|[tj]sconfig[\w.-]*\.json|[^/]*\.config\.[^/]+)$/i.test(
+  !examples.includes(name) &&
+  (/(^|\/)(\.[^/]*|package[\w.-]*\.(json5?|ya?ml)|pnpm-[\w-]+\.yaml|yarn\.lock|[tj]sconfig[\w.-]*\.json|[^/]*\.config\.[^/]+)$/i.test(
     name,
   ) ||
-  (/\.(mdx?|markdown|mdown|mkdn?)$/i.test(name) && !/(^|\/)(README|ARTWORK)\.md$/.test(name))
+    (/\.(mdx?|markdown|mdown|mkdn?)$/i.test(name) && !/(^|\/)(README|ARTWORK)\.md$/.test(name)))
 
 export function buildSections(build) {
   check(
@@ -165,7 +167,8 @@ function plan() {
   if (content.startsWith('PLAN\n') && process.env.GITHUB_OUTPUT) build()
 }
 
-function changeTree() {
+function changeTree(build) {
+  const changes = new Map()
   git('read-tree', 'HEAD')
   const patch = read('change.patch', limit)
   check(!/^GIT binary patch/m.test(text(patch)), 'Binary patch')
@@ -190,18 +193,24 @@ function changeTree() {
     const match = /^:(100644|000000) (100644|000000) ([a-f0-9]+) ([a-f0-9]+) [AMD]$/.exec(
       fields[index],
     )
-    check(
-      match && /^(src|test|e2e)\/(?:[\w-][\w.-]*\/)*[\w-][\w.-]*$/.test(fields[index + 1]),
-      'Invalid path or mode',
-    )
+    check(match && allowedPath(fields[index + 1]), 'Invalid path or mode')
     check(!protectedFile(fields[index + 1]), 'Protected file')
+    const versions = []
     for (const object of match.slice(3)) {
       if (!/^0+$/.test(object)) {
         const content = text(command('git', ['cat-file', 'blob', object]))
+        versions.push(content)
         check(!invisible.test(content), 'Invisible characters')
       }
     }
+    const name = fields[index + 1]
+    if (examples.includes(name)) {
+      check(versions.length === 2, 'Example must modify an existing file')
+      changes.set(name, validateExample(name, ...versions))
+    }
   }
+  const problems = reviewExamples(build, changes)
+  check(!problems.length, problems[0])
   return git('write-tree')
 }
 
@@ -256,10 +265,11 @@ function excerpt(content) {
 function draft() {
   const review = report('review.md')
   check(/^PASS(?:\n|$)/.test(review), 'Review did not pass')
-  const sections = buildSections(report('build.md'))
-  const title = 'chore: propose changes for issue ' + issue
+  const build = report('build.md')
+  const {title, body: description} = proposal(build)
+  const sections = buildSections(description)
   const branch = 'factory/' + issue + '-' + run + '-' + randomUUID()
-  const changes = changeTree()
+  const changes = changeTree(build)
   const {images, tree} = evidence()
   const screenshots = git('commit-tree', tree, '-m', 'test: record screenshot evidence')
   const links = images
@@ -297,12 +307,12 @@ function draft() {
     })
     .join('\n\n')
   check(Buffer.byteLength(body) < 65000, 'Draft too long')
-  const proposal = git('commit-tree', changes, '-p', 'HEAD', '-m', title)
+  const commit = git('commit-tree', changes, '-p', 'HEAD', '-m', title)
   git(
     'push',
     '--atomic',
     'origin',
-    proposal + ':refs/heads/' + branch,
+    commit + ':refs/heads/' + branch,
     screenshots + ':refs/heads/evidence/' + branch,
   )
   const created = github(

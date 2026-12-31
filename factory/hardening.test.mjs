@@ -19,6 +19,8 @@ import {authorize} from './gate.mjs'
 const factory = import.meta.dirname
 const token = 'sk-ant-oat01-fixture-token-0123456789abcdefghij'
 const report = [
+  'Title: fix(input): stop the spinner after upload',
+  'Options: none',
   'Play the spinner',
   '## Why',
   'x',
@@ -50,6 +52,8 @@ function stage(context, name, {claude, pnpm = 'exit 0', issue = 'Spinner', outsi
   write(join(tree, 'src/index.ts'), 'export {}\n')
   write(join(tree, 'test/fixture.ts'), 'export {}\n')
   write(join(tree, 'e2e/spec.ts'), 'export {}\n')
+  write(join(tree, 'README.md'), '## Preview\n')
+  write(join(tree, 'dev/studio/sanity.config.ts'), "    defineField({\n      name: 'icons',\n")
   execFileSync('git', ['init', '-q'], {cwd: tree})
   execFileSync('git', ['add', '.'], {cwd: tree})
   write(join(root, 'bin/claude'), '#!/bin/sh\ncat >/dev/null\n' + claude)
@@ -291,4 +295,39 @@ test('8: runs queue per issue, checks time out and a failed stage says why', (co
   })
   assert.match(result.stderr, /plan stage failed: .*usage limit/)
   assert.ok(!(result.stdout + result.stderr).includes(token))
+})
+test('the builder grants only the two exact example edits and includes both in the patch', (context) => {
+  const {result, saved, root} = stage(context, 'build', {
+    claude:
+      `printf '%s\\n' "$@" > "$(dirname "$0")/arguments"
+cat > dev/studio/sanity.config.ts <<'END'
+    defineField({
+      name: 'playbackExample',
+      title: 'Play animated SVGs',
+      type: 'inlineSvg',
+      options: {playback: true},
+    }),
+    defineField({
+      name: 'icons',
+END
+cat > README.md <<'END'
+\`playback\` lets editors play animated SVGs. Default is off. Example: \`options: {playback: true}\`.
+
+## Preview
+END
+` + answer(report.replace('Options: none', 'Options: playback')),
+  })
+  assert.equal(result.status, 0, result.stderr)
+  const args = readFileSync(join(root, 'bin/arguments'), 'utf8').split('\n')
+  assert.equal(
+    args[args.indexOf('--allowedTools') + 1],
+    'Read,Glob,Grep,Edit(./src/**),Edit(./test/**),Edit(./e2e/**),Edit(./dev/studio/sanity.config.ts),Edit(./README.md)',
+  )
+  assert.match(saved('change.patch'), /diff --git a\/README\.md /)
+  assert.match(saved('change.patch'), /diff --git a\/dev\/studio\/sanity\.config\.ts /)
+  for (const name of ['dev/studio/sanity.config.ts', 'README.md']) {
+    const rejected = stage(context, 'build', {claude: builds(name, 'unrelated replacement')})
+    assert.notEqual(rejected.result.status, 0)
+    assert.equal(rejected.saved('change.patch'), undefined)
+  }
 })
